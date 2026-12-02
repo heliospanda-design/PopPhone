@@ -25,7 +25,6 @@ CONFIG_PATH = Path.home() / ".config" / "pop-phone" / "config.json"
 TARGETS_AND_ACTIONS: Dict[str, List[str]] = {
     "media": ["media_play_pause", "media_next", "media_prev", "media_mute"],
     "chatgpt": [
-        "chatgpt_voice_current",
         "chatgpt_dictation_current",
         "chatgpt_voice_new",
         "chatgpt_voice_notch",
@@ -52,17 +51,17 @@ PRESETS: Dict[str, Dict[str, Dict[str, str]]] = {
         "longPress": {"target": "siri", "action": "invoke_siri"},
     },
     "chatgpt_typeless": {
-        "singlePress": {"target": "chatgpt", "action": "chatgpt_voice_current"},
+        "singlePress": {"target": "chatgpt", "action": "chatgpt_dictation_current"},
         "doublePress": {"target": "typeless", "action": "typeless_dictation"},
-        "longPress": {"target": "media", "action": "media_play_pause"},
+        "longPress": {"target": "chatgpt", "action": "chatgpt_voice_new"},
     },
     "chatgpt_all_three": {
         "singlePress": {"target": "chatgpt", "action": "chatgpt_dictation_current"},
-        "doublePress": {"target": "chatgpt", "action": "chatgpt_voice_current"},
-        "longPress": {"target": "chatgpt", "action": "chatgpt_voice_new"},
+        "doublePress": {"target": "chatgpt", "action": "chatgpt_voice_new"},
+        "longPress": {"target": "chatgpt", "action": "chatgpt_voice_notch"},
     },
     "multi_agent": {
-        "singlePress": {"target": "chatgpt", "action": "chatgpt_voice_current"},
+        "singlePress": {"target": "chatgpt", "action": "chatgpt_dictation_current"},
         "doublePress": {"target": "claude", "action": "new_chat"},
         "longPress": {"target": "cursor", "action": "cursor_agent_composer"},
     },

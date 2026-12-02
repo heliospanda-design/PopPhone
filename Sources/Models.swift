@@ -137,7 +137,7 @@ enum TargetAgentApp: String, Codable, CaseIterable, Identifiable {
         case .media:
             return [.mediaPlayPause, .mediaNext, .mediaPrev, .mediaMute]
         case .chatgpt:
-            return [.chatgptVoiceCurrent, .chatgptDictationCurrent, .chatgptVoiceNew, .chatgptVoiceNotch, .launchFocus, .launchAndShortcut]
+            return [.chatgptDictationCurrent, .chatgptVoiceNew, .chatgptVoiceNotch, .launchFocus, .launchAndShortcut]
         case .typeless:
             return [.typelessDictation, .typelessAsk, .launchFocus]
         case .claude:
@@ -173,10 +173,9 @@ enum TargetFeatureAction: String, Codable, CaseIterable, Identifiable {
     case mediaPrev               = "media_prev"
     case mediaMute               = "media_mute"
 
-    // ChatGPT
+    // ChatGPT (reliable built-in shortcuts only)
     case chatgptDictationCurrent = "chatgpt_dictation_current" // ⌘⇧D
-    case chatgptVoiceCurrent     = "chatgpt_voice_current"     // ⌃⇧V
-    case chatgptVoiceNew         = "chatgpt_voice_new"         // ⌘N + ⌃⇧V
+    case chatgptVoiceNew         = "chatgpt_voice_new"         // ⌃⇧V (starts new / overlay voice chat)
     case chatgptVoiceNotch       = "chatgpt_voice_notch"       // ⌥V
 
     // Typeless
@@ -200,6 +199,19 @@ enum TargetFeatureAction: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    // Backward-compatible decoding if older config referenced removed "chatgpt_voice_current"
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        if raw == "chatgpt_voice_current" {
+            self = .chatgptDictationCurrent
+        } else if let valid = TargetFeatureAction(rawValue: raw) {
+            self = valid
+        } else {
+            self = .none
+        }
+    }
+
     func localizedTitle(_ lang: UILanguage) -> String {
         switch (self, lang) {
         case (.mediaPlayPause, .zh):          return "播放 / 暂停 (Play / Pause)"
@@ -213,10 +225,8 @@ enum TargetFeatureAction: String, Codable, CaseIterable, Identifiable {
 
         case (.chatgptDictationCurrent, .zh): return "当前对话语音输入 (⌘⇧D)"
         case (.chatgptDictationCurrent, .en): return "Dictate in Current Chat (⌘⇧D)"
-        case (.chatgptVoiceCurrent, .zh):     return "当前对话语音聊天 (⌃⇧V)"
-        case (.chatgptVoiceCurrent, .en):     return "Voice Chat in Current Chat (⌃⇧V)"
-        case (.chatgptVoiceNew, .zh):         return "唤起新的语音聊天 (⌘N + ⌃⇧V)"
-        case (.chatgptVoiceNew, .en):         return "Start New Voice Chat (⌘N + ⌃⇧V)"
+        case (.chatgptVoiceNew, .zh):         return "唤起新的语音聊天 (⌃⇧V)"
+        case (.chatgptVoiceNew, .en):         return "Start New Voice Chat (⌃⇧V)"
         case (.chatgptVoiceNotch, .zh):       return "顶部刘海悬浮语音 (⌥V)"
         case (.chatgptVoiceNotch, .en):       return "Notch Overlay Voice (⌥V)"
 

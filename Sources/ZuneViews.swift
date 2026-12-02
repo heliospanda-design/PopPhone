@@ -401,17 +401,17 @@ struct ZuneDeckView: View {
                     code: "02 // CHATGPT + TYPELESS",
                     title: lang == .zh ? "ChatGPT 语音 + Typeless" : "ChatGPT + Typeless",
                     desc: lang == .zh
-                        ? "单击：ChatGPT · 当前对话语音聊天\n双击：Typeless · 免提语音听写\n长按：音乐与媒体 · 播放/暂停"
-                        : "Single: ChatGPT · Current Voice Chat\nDouble: Typeless · Dictation\nLong: Media · Play / Pause"
+                        ? "单击：ChatGPT · 当前对话语音输入 (⌘⇧D)\n双击：Typeless · 免提语音听写\n长按：ChatGPT · 唤起新的语音聊天 (⌃⇧V)"
+                        : "Single: ChatGPT · Dictate Current (⌘⇧D)\nDouble: Typeless · Dictation\nLong: ChatGPT · New Voice Chat (⌃⇧V)"
                 )
 
                 presetTile(
                     id: "chatgpt_all_three",
-                    code: "03 // CHATGPT FULL SUITE",
-                    title: lang == .zh ? "ChatGPT 全场景三件套" : "ChatGPT 3-Mode Suite",
+                    code: "03 // CHATGPT VOICE SUITE",
+                    title: lang == .zh ? "ChatGPT 语音三模式" : "ChatGPT Voice Suite",
                     desc: lang == .zh
-                        ? "单击：ChatGPT · 当前对话语音输入\n双击：ChatGPT · 当前对话语音聊天\n长按：ChatGPT · 唤起新的语音聊天"
-                        : "Single: ChatGPT · Dictate Current\nDouble: ChatGPT · Voice Current\nLong: ChatGPT · New Voice Chat"
+                        ? "单击：ChatGPT · 当前对话语音输入 (⌘⇧D)\n双击：ChatGPT · 唤起新的语音聊天 (⌃⇧V)\n长按：ChatGPT · 顶部刘海悬浮语音 (⌥V)"
+                        : "Single: ChatGPT · Dictate Current (⌘⇧D)\nDouble: ChatGPT · New Voice Chat (⌃⇧V)\nLong: ChatGPT · Notch Voice (⌥V)"
                 )
 
                 presetTile(
@@ -419,8 +419,8 @@ struct ZuneDeckView: View {
                     code: "04 // MULTI-AGENT WORKBENCH",
                     title: lang == .zh ? "多 Agent 协同工作台" : "Multi-Agent Workbench",
                     desc: lang == .zh
-                        ? "单击：ChatGPT · 当前对话语音聊天\n双击：Claude · 聚焦并新建对话\n长按：Cursor · 打开 Agent 面板 (⌘I)"
-                        : "Single: ChatGPT · Current Voice\nDouble: Claude · New Chat\nLong: Cursor · Agent Panel (⌘I)"
+                        ? "单击：ChatGPT · 当前对话语音输入 (⌘⇧D)\n双击：Claude · 聚焦并新建对话\n长按：Cursor · 打开 Agent 面板 (⌘I)"
+                        : "Single: ChatGPT · Dictate Current\nDouble: Claude · New Chat\nLong: Cursor · Agent Panel (⌘I)"
                 )
             }
         }

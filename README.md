@@ -81,9 +81,14 @@ Inspired by the iconic **Microsoft Zune HD / Zune Desktop** industrial language 
 - **Per-Device HID Isolation (设备级精准隔离，不干扰键盘)**  
   Remaps **only** the Native Union POP Phone (`VID 0x2D1D : PID 0x000F`) at the USB HID layer. Your MacBook built-in keyboard and external keyboards remain 100% untouched.
 - **Two-Column Agent & Feature Picker (主页面「Agent 应用」与「功能」双选项解耦)**  
-  Choose any target in Column 1 (**ChatGPT**, **Typeless**, **Claude**, **Doubao / 豆包**, **Gemini**, **Kimi**, **Antigravity**, **Cursor**, **Apple Siri**, **Media Control**, **Custom `.app`**, or **System Shortcut / URL**), then pick that Agent's dedicated action in Column 2 (e.g., ChatGPT's 3 distinct voice modes `⌘⇧D` / `⌃⇧V` / `⌘N+⌃⇧V`, Cursor `⌘I` / `⌘L`, Claude `⌘N`, etc.).
+  Choose any target in Column 1 (**ChatGPT**, **Typeless**, **Claude**, **Doubao / 豆包**, **Gemini**, **Kimi**, **Antigravity**, **Cursor**, **Apple Siri**, **Media Control**, **Custom `.app`**, or **System Shortcut / URL**), then pick that Agent's dedicated action in Column 2 (e.g., ChatGPT's current-chat dictation `⌘⇧D`, new voice chat `⌃⇧V`, notch voice `⌥V`, Cursor `⌘I` / `⌘L`, Claude `⌘N`, etc.).
 - **Built-in MCP Server (`mcp/popphone_mcp.py`)**  
   Let Claude Desktop, Cursor, Antigravity, Codex/ChatGPT, or any MCP-compatible Agent read and update your POP Phone mappings via natural language with instant hot-reload in `PopPhone.app`.
+
+### 📌 Known Limitation / 已知限制说明（ChatGPT 当前会话语音聊天）
+> **为什么暂不支持「在 ChatGPT 当前本地/工作区会话里直接唤起实时语音聊天（不弹桌面宠物浮窗）」？**  
+> 新版 macOS `ChatGPT.app` (`com.openai.codex`) 仅给**当前对话输入框的语音输入（转文字）**暴露了原生快捷键 `⌘⇧D`（`composer.toggleDictation`），而**未给本地工作区会话内的实时语音按钮（`composer_button_existing_thread`）暴露任何快捷键或 Deep Link**；在本地会话中按下 `⌃⇧V` 会触发 `ChatGPT.app` 内部的 `fallback` 兜底逻辑，强制拉起 `global-overlay`（桌面宠物/新建语音浮窗）。同时 Electron WebView 内部按钮树随版本动态变化，无法稳定通过外部辅助功能模拟点击。因此本版本暂移除该不稳定选项，保留 100% 稳定可用的 **`当前对话语音输入 (⌘⇧D)`**、**`唤起新的语音聊天 (⌃⇧V)`** 与 **`顶部刘海悬浮语音 (⌥V)`**。  
+> *(Note: On current macOS `ChatGPT.app`, `⌃⇧V` falls back to the pet/global overlay in local workspace threads because OpenAI does not expose a shortcut or deep link for `composer_button_existing_thread`. Use `Dictate in Current Chat (⌘⇧D)` for reliable in-thread voice input, or `Start New Voice Chat (⌃⇧V)` / `Notch Voice (⌥V)` for live voice chat.)*
 
 ---
 

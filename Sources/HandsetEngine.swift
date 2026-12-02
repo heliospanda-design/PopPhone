@@ -194,7 +194,7 @@ final class HandsetEngine: ObservableObject {
                 case "chatgpt_dictation_current":
                     out.target = .chatgpt; out.action = .chatgptDictationCurrent
                 case "chatgpt_voice_current", "chatgpt_voice_window":
-                    out.target = .chatgpt; out.action = .chatgptVoiceCurrent
+                    out.target = .chatgpt; out.action = .chatgptDictationCurrent
                 case "chatgpt_voice_new":
                     out.target = .chatgpt; out.action = .chatgptVoiceNew
                 case "chatgpt_voice_notch":
@@ -210,7 +210,7 @@ final class HandsetEngine: ObservableObject {
                 case "apple_siri":
                     out.target = .siri; out.action = .invokeSiri
                 default:
-                    out.target = .chatgpt; out.action = .chatgptVoiceCurrent
+                    out.target = .chatgpt; out.action = .chatgptDictationCurrent
                 }
             case "launch_app":
                 out.target = .customApp; out.action = .launchFocus
@@ -417,15 +417,15 @@ final class HandsetEngine: ObservableObject {
             draftSettings.doublePress = ButtonActionBinding(target: .media, action: .mediaNext)
             draftSettings.longPress   = ButtonActionBinding(target: .siri, action: .invokeSiri)
         case "chatgpt_typeless":
-            draftSettings.singlePress = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceCurrent)
+            draftSettings.singlePress = ButtonActionBinding(target: .chatgpt, action: .chatgptDictationCurrent)
             draftSettings.doublePress = ButtonActionBinding(target: .typeless, action: .typelessDictation)
-            draftSettings.longPress   = ButtonActionBinding(target: .media, action: .mediaPlayPause)
+            draftSettings.longPress   = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceNew)
         case "chatgpt_all_three":
             draftSettings.singlePress = ButtonActionBinding(target: .chatgpt, action: .chatgptDictationCurrent)
-            draftSettings.doublePress = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceCurrent)
-            draftSettings.longPress   = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceNew)
+            draftSettings.doublePress = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceNew)
+            draftSettings.longPress   = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceNotch)
         case "multi_agent":
-            draftSettings.singlePress = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceCurrent)
+            draftSettings.singlePress = ButtonActionBinding(target: .chatgpt, action: .chatgptDictationCurrent)
             draftSettings.doublePress = ButtonActionBinding(target: .claude, action: .newChat)
             draftSettings.longPress   = ButtonActionBinding(target: .cursor, action: .cursorAgentComposer)
         default:
@@ -760,25 +760,10 @@ final class HandsetEngine: ObservableObject {
                 self?.postKeyStroke(virtualKey: 0x02, flags: [.maskCommand, .maskShift]) // ⌘⇧D
             }
 
-        case .chatgptVoiceCurrent:
-            guard ensureAccessibilityOrPrompt() else { return }
-            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
-                guard let self = self else { return }
-                if let pid = self.findRunningApp(path: appPath, bundleIDs: bundleIDs)?.processIdentifier,
-                   self.pressChatGPTComposerVoiceButton(pid: pid) {
-                    return
-                }
-                // Fallback to Ctrl+Shift+V if composer voice button wasn't found in AX tree
-                self.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift])
-            }
-
         case .chatgptVoiceNew:
             guard ensureAccessibilityOrPrompt() else { return }
             activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
-                self?.postKeyStroke(virtualKey: 0x2D, flags: .maskCommand) // ⌘N
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                    self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift]) // ⌃⇧V
-                }
+                self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift]) // ⌃⇧V
             }
 
         case .newChat:
@@ -887,83 +872,6 @@ final class HandsetEngine: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
             self?.waitForAppFrontmost(pid: pid, attemptsLeft: attemptsLeft - 1, completion: completion)
         }
-    }
-
-    // MARK: - Accessibility Click for ChatGPT In-Thread Voice Button (Avoids Pet Overlay Fallback)
-
-    private func pressChatGPTComposerVoiceButton(pid: pid_t) -> Bool {
-        let appEl = AXUIElementCreateApplication(pid)
-        // Enable Chromium/Electron lazy accessibility tree
-        AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-
-        var windowObj: CFTypeRef?
-        if AXUIElementCopyAttributeValue(appEl, kAXFocusedWindowAttribute as CFString, &windowObj) != .success || windowObj == nil {
-            _ = AXUIElementCopyAttributeValue(appEl, kAXMainWindowAttribute as CFString, &windowObj)
-        }
-        guard let rootWindow = windowObj else { return false }
-
-        let includeTerms = [
-            "start voice", "use voice", "voice mode", "voice chat",
-            "stop voice chat", "end voice", "cancel voice chat",
-            "开始语音", "使用语音", "语音聊天", "语音模式", "语音对话",
-            "停止语音", "结束语音"
-        ]
-        let excludeTerms = [
-            "dictat", "听写", "语音输入", "mute", "静音",
-            "speaker", "扬声器", "microphone", "麦克风",
-            "pet", "宠物", "notch", "settings", "设置"
-        ]
-
-        var queue: [(AXUIElement, Int)] = [(rootWindow as! AXUIElement, 0)]
-        var visited = 0
-        let maxNodes = 900
-        let maxDepth = 18
-
-        while !queue.isEmpty && visited < maxNodes {
-            let (el, depth) = queue.removeFirst()
-            visited += 1
-
-            var roleObj: CFTypeRef?
-            let role: String = (AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &roleObj) == .success)
-                ? (roleObj as? String ?? "")
-                : ""
-
-            if role == (kAXButtonRole as String) {
-                let text = axElementSearchableText(el).lowercased()
-                if !text.isEmpty {
-                    let excluded = excludeTerms.contains { text.contains($0) }
-                    let matched = includeTerms.contains { text.contains($0) } || text == "voice" || text == "语音"
-                    if matched && !excluded {
-                        if AXUIElementPerformAction(el, kAXPressAction as CFString) == .success {
-                            return true
-                        }
-                    }
-                }
-            }
-
-            if depth < maxDepth {
-                var childrenObj: CFTypeRef?
-                if AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &childrenObj) == .success,
-                   let children = childrenObj as? [AXUIElement] {
-                    for child in children {
-                        queue.append((child, depth + 1))
-                    }
-                }
-            }
-        }
-        return false
-    }
-
-    private func axElementSearchableText(_ el: AXUIElement) -> String {
-        var parts: [String] = []
-        for attr in [kAXDescriptionAttribute, kAXTitleAttribute, kAXHelpAttribute] {
-            var val: CFTypeRef?
-            if AXUIElementCopyAttributeValue(el, attr as CFString, &val) == .success,
-               let s = val as? String, !s.isEmpty {
-                parts.append(s)
-            }
-        }
-        return parts.joined(separator: " ")
     }
 
     // MARK: - Media & Typeless Helpers

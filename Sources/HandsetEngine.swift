@@ -763,7 +763,13 @@ final class HandsetEngine: ObservableObject {
         case .chatgptVoiceCurrent:
             guard ensureAccessibilityOrPrompt() else { return }
             activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
-                self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift]) // ⌃⇧V
+                guard let self = self else { return }
+                if let pid = self.findRunningApp(path: appPath, bundleIDs: bundleIDs)?.processIdentifier,
+                   self.pressChatGPTComposerVoiceButton(pid: pid) {
+                    return
+                }
+                // Fallback to Ctrl+Shift+V if composer voice button wasn't found in AX tree
+                self.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift])
             }
 
         case .chatgptVoiceNew:
@@ -881,6 +887,83 @@ final class HandsetEngine: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
             self?.waitForAppFrontmost(pid: pid, attemptsLeft: attemptsLeft - 1, completion: completion)
         }
+    }
+
+    // MARK: - Accessibility Click for ChatGPT In-Thread Voice Button (Avoids Pet Overlay Fallback)
+
+    private func pressChatGPTComposerVoiceButton(pid: pid_t) -> Bool {
+        let appEl = AXUIElementCreateApplication(pid)
+        // Enable Chromium/Electron lazy accessibility tree
+        AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+
+        var windowObj: CFTypeRef?
+        if AXUIElementCopyAttributeValue(appEl, kAXFocusedWindowAttribute as CFString, &windowObj) != .success || windowObj == nil {
+            _ = AXUIElementCopyAttributeValue(appEl, kAXMainWindowAttribute as CFString, &windowObj)
+        }
+        guard let rootWindow = windowObj else { return false }
+
+        let includeTerms = [
+            "start voice", "use voice", "voice mode", "voice chat",
+            "stop voice chat", "end voice", "cancel voice chat",
+            "开始语音", "使用语音", "语音聊天", "语音模式", "语音对话",
+            "停止语音", "结束语音"
+        ]
+        let excludeTerms = [
+            "dictat", "听写", "语音输入", "mute", "静音",
+            "speaker", "扬声器", "microphone", "麦克风",
+            "pet", "宠物", "notch", "settings", "设置"
+        ]
+
+        var queue: [(AXUIElement, Int)] = [(rootWindow as! AXUIElement, 0)]
+        var visited = 0
+        let maxNodes = 900
+        let maxDepth = 18
+
+        while !queue.isEmpty && visited < maxNodes {
+            let (el, depth) = queue.removeFirst()
+            visited += 1
+
+            var roleObj: CFTypeRef?
+            let role: String = (AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &roleObj) == .success)
+                ? (roleObj as? String ?? "")
+                : ""
+
+            if role == (kAXButtonRole as String) {
+                let text = axElementSearchableText(el).lowercased()
+                if !text.isEmpty {
+                    let excluded = excludeTerms.contains { text.contains($0) }
+                    let matched = includeTerms.contains { text.contains($0) } || text == "voice" || text == "语音"
+                    if matched && !excluded {
+                        if AXUIElementPerformAction(el, kAXPressAction as CFString) == .success {
+                            return true
+                        }
+                    }
+                }
+            }
+
+            if depth < maxDepth {
+                var childrenObj: CFTypeRef?
+                if AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &childrenObj) == .success,
+                   let children = childrenObj as? [AXUIElement] {
+                    for child in children {
+                        queue.append((child, depth + 1))
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private func axElementSearchableText(_ el: AXUIElement) -> String {
+        var parts: [String] = []
+        for attr in [kAXDescriptionAttribute, kAXTitleAttribute, kAXHelpAttribute] {
+            var val: CFTypeRef?
+            if AXUIElementCopyAttributeValue(el, attr as CFString, &val) == .success,
+               let s = val as? String, !s.isEmpty {
+                parts.append(s)
+            }
+        }
+        return parts.joined(separator: " ")
     }
 
     // MARK: - Media & Typeless Helpers

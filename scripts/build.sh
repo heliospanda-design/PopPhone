@@ -47,7 +47,23 @@ lipo -create -output "$APP_BUNDLE/Contents/MacOS/PopPhone" \
   "$BUILD_DIR/PopPhone-x86_64"
 rm -f "$BUILD_DIR/PopPhone-arm64" "$BUILD_DIR/PopPhone-x86_64"
 
-codesign --force --deep --sign - --identifier "com.heliospanda.PopPhone" "$APP_BUNDLE"
+# Prefer a stable code signing identity so macOS Accessibility permissions survive updates.
+# Run ./scripts/setup-local-signing.sh once to create "PopPhone Local Dev" in your login keychain.
+SIGN_ID="${POPPHONE_SIGN_IDENTITY:-}"
+if [[ -z "$SIGN_ID" ]]; then
+  if security find-identity -p codesigning 2>/dev/null | grep -q '"PopPhone Local Dev"'; then
+    SIGN_ID="PopPhone Local Dev"
+  else
+    SIGN_ID="-"
+  fi
+fi
+
+echo "==> Signing with identity: $SIGN_ID"
+if [[ "$SIGN_ID" == "-" ]]; then
+  codesign --force --deep --sign - --identifier "com.heliospanda.PopPhone" "$APP_BUNDLE"
+else
+  codesign --force --deep --sign "$SIGN_ID" --identifier "com.heliospanda.PopPhone" "$APP_BUNDLE"
+fi
 
 ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$BUILD_DIR/PopPhone-macOS-Universal.zip"
 echo "==> Done! App bundle: $APP_BUNDLE"

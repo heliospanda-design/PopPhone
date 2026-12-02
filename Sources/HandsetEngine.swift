@@ -98,6 +98,7 @@ final class HandsetEngine: ObservableObject {
     private var permissionTimer: Timer?
     private var keyRecordMonitor: Any?
     private var isReloadingFromIPC: Bool = false
+    private var hasPromptedAccessibilityThisSession: Bool = false
 
     // Gesture state machine
     private var clickCount: Int = 0
@@ -807,9 +808,18 @@ final class HandsetEngine: ObservableObject {
     }
 
     private func ensureAccessibilityOrPrompt() -> Bool {
-        let ok = checkAXTrusted(prompt: true)
-        isAccessibilityGranted = ok
-        return ok
+        // First check silently; never spam system dialogs if already granted or already prompted once
+        if checkAXTrusted(prompt: false) {
+            isAccessibilityGranted = true
+            hasPromptedAccessibilityThisSession = false
+            return true
+        }
+        isAccessibilityGranted = false
+        if !hasPromptedAccessibilityThisSession {
+            hasPromptedAccessibilityThisSession = true
+            _ = checkAXTrusted(prompt: true)
+        }
+        return false
     }
 
     // MARK: - Reliable App Activation & Focus Verification

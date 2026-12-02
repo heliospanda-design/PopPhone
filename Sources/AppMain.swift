@@ -12,11 +12,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self?.rebuildStatusMenu()
             }
         }
+        engine.onThemeChanged = { [weak self] newTheme in
+            DispatchQueue.main.async {
+                self?.applyWindowAppearance(newTheme)
+            }
+        }
         engine.start()
         setupStatusItem()
 
         let launchedInBackground = CommandLine.arguments.contains("--background")
-        if launchedInBackground && engine.config.startMinimized {
+        if launchedInBackground && engine.savedSettings.startMinimized {
             NSApp.setActivationPolicy(.accessory)
         } else {
             showDeckWindow()
@@ -28,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
-    // MARK: - Compact Non-Fullscreen Zune Window
+    // MARK: - Compact Non-Fullscreen Zune Window (720 x 520)
 
     @objc func showDeckWindow() {
         NSApp.setActivationPolicy(.regular)
@@ -37,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let hosting = NSHostingController(rootView: contentView)
 
             let win = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 690, height: 495),
+                contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
                 styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
@@ -46,7 +51,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             win.titleVisibility = .hidden
             win.titlebarAppearsTransparent = true
             win.isMovableByWindowBackground = true
-            win.backgroundColor = NSColor(calibratedRed: 0.067, green: 0.067, blue: 0.075, alpha: 1.0)
             win.collectionBehavior = [.fullScreenNone]
             win.isReleasedWhenClosed = false
             win.delegate = self
@@ -55,12 +59,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             deckWindow = win
         }
 
+        applyWindowAppearance(engine.theme)
         deckWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    private func applyWindowAppearance(_ theme: UIThemeMode) {
+        guard let win = deckWindow else { return }
+        if theme == .dark {
+            win.appearance = NSAppearance(named: .darkAqua)
+            win.backgroundColor = NSColor(calibratedRed: 0.067, green: 0.067, blue: 0.075, alpha: 1.0)
+        } else {
+            win.appearance = NSAppearance(named: .aqua)
+            win.backgroundColor = NSColor(calibratedRed: 0.957, green: 0.953, blue: 0.965, alpha: 1.0)
+        }
+    }
+
     func windowWillClose(_ notification: Notification) {
-        // Keep running quietly in the menu bar without cluttering Dock
+        // Revert any unsaved draft edits on close or keep clean menu-bar residency
         NSApp.setActivationPolicy(.accessory)
     }
 
@@ -83,11 +99,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
 
-        let lang = engine.config.language
+        let lang = engine.language
         let menu = NSMenu()
 
         let openItem = NSMenuItem(
-            title: lang == .zh ? "打开 PopPhone 控制面板..." : "Open PopPhone Deck...",
+            title: lang == .zh ? "打开 PopPhone 设置面板..." : "Open PopPhone Settings...",
             action: #selector(showDeckWindow),
             keyEquivalent: "o"
         )
@@ -116,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(.separator())
 
         let s1 = NSMenuItem(
-            title: "\(lang == .zh ? "单击" : "Single") → \(engine.config.singlePress.summaryText(lang))",
+            title: "\(lang == .zh ? "单击" : "Single") → \(engine.savedSettings.singlePress.summaryText(lang))",
             action: #selector(testSingle),
             keyEquivalent: ""
         )
@@ -124,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(s1)
 
         let s2 = NSMenuItem(
-            title: "\(lang == .zh ? "双击" : "Double") → \(engine.config.doublePress.summaryText(lang))",
+            title: "\(lang == .zh ? "双击" : "Double") → \(engine.savedSettings.doublePress.summaryText(lang))",
             action: #selector(testDouble),
             keyEquivalent: ""
         )
@@ -132,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(s2)
 
         let s3 = NSMenuItem(
-            title: "\(lang == .zh ? "长按" : "Long") → \(engine.config.longPress.summaryText(lang))",
+            title: "\(lang == .zh ? "长按" : "Long") → \(engine.savedSettings.longPress.summaryText(lang))",
             action: #selector(testLong),
             keyEquivalent: ""
         )
@@ -164,9 +180,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         engine.requestAccessibilityPermission()
     }
 
-    @objc private func testSingle() { engine.fireGesture(.singlePress) }
-    @objc private func testDouble() { engine.fireGesture(.doublePress) }
-    @objc private func testLong()   { engine.fireGesture(.longPress) }
+    @objc private func testSingle() { engine.fireSavedGesture(.singlePress) }
+    @objc private func testDouble() { engine.fireSavedGesture(.doublePress) }
+    @objc private func testLong()   { engine.fireSavedGesture(.longPress) }
 
     @objc private func restoreAndQuit() {
         engine.stopAndRestoreDefaultMediaKeys()

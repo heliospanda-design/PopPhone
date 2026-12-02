@@ -30,7 +30,6 @@ FRAMEWORKS=(
   -framework Cocoa
   -framework SwiftUI
   -framework Carbon
-  -framework CoreAudio
   -framework IOKit
   -framework ApplicationServices
   -framework UniformTypeIdentifiers

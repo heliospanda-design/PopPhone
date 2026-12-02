@@ -2,11 +2,25 @@ import Foundation
 import AppKit
 import Carbon
 
-// MARK: - Language Support
+// MARK: - UI Language & Theme
 
 enum UILanguage: String, Codable, CaseIterable {
     case zh = "zh"
     case en = "en"
+}
+
+enum UIThemeMode: String, Codable, CaseIterable {
+    case dark = "dark"
+    case light = "light"
+
+    func localizedLabel(_ lang: UILanguage) -> String {
+        switch (self, lang) {
+        case (.dark, .zh):  return "☾ 深色"
+        case (.dark, .en):  return "☾ DARK"
+        case (.light, .zh): return "☀ 浅色"
+        case (.light, .en): return "☀ LIGHT"
+        }
+    }
 }
 
 // MARK: - Gesture Types
@@ -46,7 +60,7 @@ enum GestureKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Action Definitions
+// MARK: - Action Categories
 
 enum ActionCategory: String, Codable, CaseIterable, Identifiable {
     case media = "media"
@@ -64,8 +78,8 @@ enum ActionCategory: String, Codable, CaseIterable, Identifiable {
         case (.media, .en):      return "Media Control"
         case (.launchApp, .zh):  return "唤起指定程序"
         case (.launchApp, .en):  return "Launch App"
-        case (.aiPreset, .zh):   return "AI 语音快捷预设"
-        case (.aiPreset, .en):   return "AI Voice Preset"
+        case (.aiPreset, .zh):   return "AI 快捷预设"
+        case (.aiPreset, .en):   return "AI Quick Preset"
         case (.shortcut, .zh):   return "模拟键盘快捷键"
         case (.shortcut, .en):   return "Keyboard Shortcut"
         case (.openURL, .zh):    return "打开链接 / 快捷指令"
@@ -108,46 +122,66 @@ enum MediaActionKind: String, Codable, CaseIterable, Identifiable {
 }
 
 enum AIPresetKind: String, Codable, CaseIterable, Identifiable {
-    case chatgptVoiceWindow = "chatgpt_voice_window"
-    case chatgptVoiceNotch = "chatgpt_voice_notch"
-    case typelessDictation = "typeless_dictation"
-    case typelessAsk = "typeless_ask"
-    case doubaoVoice = "doubao_voice"
-    case claudeQuick = "claude_quick"
-    case appleSiri = "apple_siri"
+    // Three distinct ChatGPT actions requested by user:
+    case chatgptDictationCurrent = "chatgpt_dictation_current" // 1. 当前对话的语音输入 (⌘⇧D)
+    case chatgptVoiceCurrent     = "chatgpt_voice_current"     // 2. 在当前对话唤起语音聊天 (⌃⇧V)
+    case chatgptVoiceNew         = "chatgpt_voice_new"         // 3. 唤起新的语音聊天 (⌘N -> ⌃⇧V)
+    case chatgptVoiceNotch       = "chatgpt_voice_notch"       // 刘海悬浮窗语音 (⌥V)
+    case typelessDictation       = "typeless_dictation"        // Typeless 免提语音听写
+    case typelessAsk             = "typeless_ask"              // Typeless Ask Anything
+    case doubaoVoice             = "doubao_voice"              // 豆包快捷唤醒
+    case claudeQuick             = "claude_quick"              // Claude 唤起
+    case appleSiri               = "apple_siri"                // Apple Siri
 
     var id: String { rawValue }
 
+    // Backward-compatible decoding for v1.0.0 "chatgpt_voice_window"
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        if raw == "chatgpt_voice_window" {
+            self = .chatgptVoiceCurrent
+        } else if let valid = AIPresetKind(rawValue: raw) {
+            self = valid
+        } else {
+            self = .chatgptVoiceCurrent
+        }
+    }
+
     func localizedTitle(_ lang: UILanguage) -> String {
         switch (self, lang) {
-        case (.chatgptVoiceWindow, .zh): return "ChatGPT 实时语音通话 (主窗口 ⌃⇧V)"
-        case (.chatgptVoiceWindow, .en): return "ChatGPT Voice Mode (Window ⌃⇧V)"
-        case (.chatgptVoiceNotch, .zh):  return "ChatGPT 刘海悬浮语音 (Notch ⌥V)"
-        case (.chatgptVoiceNotch, .en):  return "ChatGPT Voice in Notch (⌥V)"
-        case (.typelessDictation, .zh):  return "Typeless 免提语音听写 (开始/完成)"
-        case (.typelessDictation, .en):  return "Typeless Hands-Free Dictation"
-        case (.typelessAsk, .zh):        return "Typeless 随便问 (Ask Anything)"
-        case (.typelessAsk, .en):        return "Typeless Ask Anything"
-        case (.doubaoVoice, .zh):        return "豆包桌面端唤醒 (⌥Space)"
-        case (.doubaoVoice, .en):        return "Doubao Desktop Quick Bar (⌥Space)"
-        case (.claudeQuick, .zh):        return "Claude 桌面端唤起"
-        case (.claudeQuick, .en):        return "Claude Desktop Launch / Focus"
-        case (.appleSiri, .zh):          return "Apple Siri / Apple Intelligence"
-        case (.appleSiri, .en):          return "Apple Siri / Apple Intelligence"
+        case (.chatgptDictationCurrent, .zh): return "ChatGPT：当前对话语音输入 (⌘⇧D)"
+        case (.chatgptDictationCurrent, .en): return "ChatGPT: Dictate in Current Chat (⌘⇧D)"
+        case (.chatgptVoiceCurrent, .zh):     return "ChatGPT：在当前对话唤起语音聊天 (⌃⇧V)"
+        case (.chatgptVoiceCurrent, .en):     return "ChatGPT: Voice Chat in Current Chat (⌃⇧V)"
+        case (.chatgptVoiceNew, .zh):         return "ChatGPT：唤起新的语音聊天 (⌘N + ⌃⇧V)"
+        case (.chatgptVoiceNew, .en):         return "ChatGPT: Start New Voice Chat (⌘N + ⌃⇧V)"
+        case (.chatgptVoiceNotch, .zh):       return "ChatGPT：顶部刘海悬浮语音 (⌥V)"
+        case (.chatgptVoiceNotch, .en):       return "ChatGPT: Notch Overlay Voice (⌥V)"
+        case (.typelessDictation, .zh):       return "Typeless：免提语音输入 (开始/完成)"
+        case (.typelessDictation, .en):       return "Typeless: Hands-Free Dictation"
+        case (.typelessAsk, .zh):             return "Typeless：随便问 (Ask Anything)"
+        case (.typelessAsk, .en):             return "Typeless: Ask Anything"
+        case (.doubaoVoice, .zh):             return "豆包桌面端唤醒 (⌥Space)"
+        case (.doubaoVoice, .en):             return "Doubao Desktop Quick Bar (⌥Space)"
+        case (.claudeQuick, .zh):             return "Claude 桌面端唤起"
+        case (.claudeQuick, .en):             return "Claude Desktop Launch"
+        case (.appleSiri, .zh):               return "Apple Siri / Apple Intelligence"
+        case (.appleSiri, .en):               return "Apple Siri / Apple Intelligence"
         }
     }
 }
 
 struct RecordedShortcut: Codable, Equatable {
-    var keyCode: UInt16 = 0x31           // Space
-    var modifierFlagsRaw: UInt64 = CGEventFlags.maskAlternate.rawValue // Option
+    var keyCode: UInt16 = 0x31
+    var modifierFlagsRaw: UInt64 = CGEventFlags.maskAlternate.rawValue
     var displayString: String = "⌥Space"
 }
 
 struct ButtonActionBinding: Codable, Equatable {
     var category: ActionCategory = .media
     var mediaKind: MediaActionKind = .playPause
-    var aiPreset: AIPresetKind = .chatgptVoiceWindow
+    var aiPreset: AIPresetKind = .chatgptVoiceCurrent
     var appPath: String = "/System/Applications/Music.app"
     var appName: String = "Music"
     var toggleHideIfFrontmost: Bool = false
@@ -174,18 +208,17 @@ struct ButtonActionBinding: Codable, Equatable {
     }
 }
 
-// MARK: - Full Persistent App Config
+// MARK: - Functional Mapping Settings (Explicitly Saved via Save Button)
 
-struct PopPhoneConfig: Codable, Equatable {
+struct MappingSettings: Codable, Equatable {
     var vendorID: Int = 0x2D1D     // 11549 (Native Union)
     var productID: Int = 0x000F    // 15 (POP Phone USB)
-    var language: UILanguage = .zh
     var doubleClickMs: Int = 300
     var longPressMs: Int = 480
     var launchAtLogin: Bool = true
     var startMinimized: Bool = false
 
-    // Default out-of-the-box behavior for general users: standard music playback + Siri
+    // Out-of-the-box default: classic music playback + Siri
     var singlePress: ButtonActionBinding = ButtonActionBinding(
         category: .media,
         mediaKind: .playPause
@@ -200,13 +233,12 @@ struct PopPhoneConfig: Codable, Equatable {
     )
 }
 
-// MARK: - Event Log Entry
+// MARK: - Persisted File Wrapper (Only Key Mappings & UI Preferences, NEVER Audio/Text)
 
-struct HandsetLogEntry: Identifiable {
-    let id = UUID()
-    let timestamp: String
-    let badge: String
-    let detail: String
+struct PersistedAppState: Codable, Equatable {
+    var language: UILanguage = .zh
+    var theme: UIThemeMode = .dark
+    var settings: MappingSettings = MappingSettings()
 }
 
 // MARK: - KeyCode Formatter Helper

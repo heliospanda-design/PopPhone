@@ -1,9 +1,13 @@
 import Cocoa
 import Carbon
-import CoreAudio
 import IOKit.hid
 import ApplicationServices
 import Combine
+
+// PRIVACY GUARANTEE:
+// PopPhone is strictly a USB HID button-to-shortcut/app mapper.
+// It links ZERO audio/microphone/speech/network frameworks, requests ZERO microphone permissions,
+// and NEVER captures, processes, logs, or stores any voice, audio, clipboard, or conversation content.
 
 // MARK: - Carbon HotKey C Callback
 
@@ -36,34 +40,49 @@ private func popPhoneCarbonHotKeyCallback(
 // MARK: - Handset Engine
 
 final class HandsetEngine: ObservableObject {
-    @Published var config: PopPhoneConfig {
+    // UI appearance preferences (applied immediately for visual comfort)
+    @Published var language: UILanguage {
         didSet {
-            if config != oldValue {
-                saveConfig()
-                if config.vendorID != oldValue.vendorID || config.productID != oldValue.productID {
-                    restartHIDMonitor()
-                    applyHidutilRemap()
-                }
-                if config.launchAtLogin != oldValue.launchAtLogin {
-                    syncLaunchAgent(enabled: config.launchAtLogin)
-                }
+            if language != oldValue {
+                persistToDisk()
                 onStateChanged?()
             }
         }
     }
 
+    @Published var theme: UIThemeMode {
+        didSet {
+            if theme != oldValue {
+                persistToDisk()
+                onThemeChanged?(theme)
+                onStateChanged?()
+            }
+        }
+    }
+
+    // Active saved configuration (used when physical handset button is pressed)
+    @Published private(set) var savedSettings: MappingSettings
+    // Editable draft configuration in UI (only committed when user clicks Save)
+    @Published var draftSettings: MappingSettings
+
     @Published var isHandsetConnected: Bool = false
     @Published var detectedProductName: String = "Native Union POP Phone"
     @Published var isAccessibilityGranted: Bool = false
     @Published var activePulseGesture: GestureKind? = nil
-    @Published var logs: [HandsetLogEntry] = []
+    @Published var lastTriggeredLabel: String = ""
+    @Published var saveConfirmationFlash: Bool = false
+
+    // Pure SwiftUI UI navigation state (avoids @State macro dependency for CLI builds)
     @Published var selectedTabRaw: String = "controls"
     @Published var recordingGesture: GestureKind? = nil
     @Published var openDropdownID: String? = nil
 
-    private var keyRecordMonitor: Any?
+    var hasUnsavedChanges: Bool {
+        draftSettings != savedSettings
+    }
 
     var onStateChanged: (() -> Void)?
+    var onThemeChanged: ((UIThemeMode) -> Void)?
 
     private let kVK_F18_Code: UInt32 = 0x4F // 79
     private let kVK_F19_Code: UInt32 = 0x50 // 80
@@ -73,6 +92,7 @@ final class HandsetEngine: ObservableObject {
     private var hotKeyF19Ref: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
     private var permissionTimer: Timer?
+    private var keyRecordMonitor: Any?
 
     // Gesture state machine
     private var clickCount: Int = 0
@@ -82,8 +102,9 @@ final class HandsetEngine: ObservableObject {
     private var longPressConsumedForCurrentHold: Bool = false
     private var lastLongPressFiredAt: Date = .distantPast
 
-    // Smart Typeless state
-    private var typelessSessionActive: Bool = false
+    // Ephemeral in-memory toggle for Typeless hands-free keystrokes (no audio access)
+    private var typelessToggleState: Bool = false
+    private var typelessToggleTimestamp: Date = .distantPast
 
     let configURL: URL = {
         let dir = FileManager.default.homeDirectoryForCurrentUser
@@ -98,14 +119,56 @@ final class HandsetEngine: ObservableObject {
     }
 
     init() {
-        if let data = try? Data(contentsOf: configURL),
-           let decoded = try? JSONDecoder().decode(PopPhoneConfig.self, from: data) {
-            self.config = decoded
-        } else {
-            self.config = PopPhoneConfig()
-            saveConfig()
-        }
+        let loaded = Self.loadPersistedState(from: {
+            let dir = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".config/pop-phone", isDirectory: true)
+            return dir.appendingPathComponent("config.json")
+        }())
+        self.language = loaded.language
+        self.theme = loaded.theme
+        self.savedSettings = loaded.settings
+        self.draftSettings = loaded.settings
         globalEngineInstance = self
+    }
+
+    private static func loadPersistedState(from url: URL) -> PersistedAppState {
+        guard let data = try? Data(contentsOf: url) else {
+            return PersistedAppState()
+        }
+        if let modern = try? JSONDecoder().decode(PersistedAppState.self, from: data) {
+            return modern
+        }
+        // Migrate v1.0.0 flat config if present
+        struct LegacyConfig: Decodable {
+            var vendorID: Int?
+            var productID: Int?
+            var language: UILanguage?
+            var doubleClickMs: Int?
+            var longPressMs: Int?
+            var launchAtLogin: Bool?
+            var startMinimized: Bool?
+            var singlePress: ButtonActionBinding?
+            var doublePress: ButtonActionBinding?
+            var longPress: ButtonActionBinding?
+        }
+        if let legacy = try? JSONDecoder().decode(LegacyConfig.self, from: data) {
+            var s = MappingSettings()
+            if let v = legacy.vendorID { s.vendorID = v }
+            if let p = legacy.productID { s.productID = p }
+            if let d = legacy.doubleClickMs { s.doubleClickMs = d }
+            if let l = legacy.longPressMs { s.longPressMs = l }
+            if let la = legacy.launchAtLogin { s.launchAtLogin = la }
+            if let sm = legacy.startMinimized { s.startMinimized = sm }
+            if let b1 = legacy.singlePress { s.singlePress = b1 }
+            if let b2 = legacy.doublePress { s.doublePress = b2 }
+            if let b3 = legacy.longPress { s.longPress = b3 }
+            return PersistedAppState(
+                language: legacy.language ?? .zh,
+                theme: .dark,
+                settings: s
+            )
+        }
+        return PersistedAppState()
     }
 
     func start() {
@@ -114,12 +177,11 @@ final class HandsetEngine: ObservableObject {
         restartHIDMonitor()
         applyHidutilRemap()
 
-        if config.launchAtLogin {
+        if savedSettings.launchAtLogin {
             syncLaunchAgent(enabled: true)
         }
 
-        // Pre-warm Typeless quietly if user mapped Typeless
-        if usesTypelessInAnyBinding() {
+        if usesTypeless(in: savedSettings) {
             ensureTypelessRunningInBackground()
         }
 
@@ -131,20 +193,52 @@ final class HandsetEngine: ObservableObject {
                 self.onStateChanged?()
             }
         }
-
-        appendLog(badge: "BOOT", detail: "PopPhone engine online · HID remap F18/F19 ready")
     }
 
     func stopAndRestoreDefaultMediaKeys() {
         clearHidutilRemap()
     }
 
-    // MARK: - Persistence & LaunchAgent
+    // MARK: - Explicit Save & Revert Flow
 
-    private func saveConfig() {
+    func saveDraftSettings() {
+        let oldSettings = savedSettings
+        savedSettings = draftSettings
+        persistToDisk()
+
+        if savedSettings.vendorID != oldSettings.vendorID || savedSettings.productID != oldSettings.productID {
+            restartHIDMonitor()
+            applyHidutilRemap()
+        }
+        if savedSettings.launchAtLogin != oldSettings.launchAtLogin {
+            syncLaunchAgent(enabled: savedSettings.launchAtLogin)
+        }
+        if usesTypeless(in: savedSettings) {
+            ensureTypelessRunningInBackground()
+        }
+
+        onStateChanged?()
+        saveConfirmationFlash = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+            self?.saveConfirmationFlash = false
+        }
+    }
+
+    func revertDraftSettings() {
+        stopRecordingShortcut()
+        openDropdownID = nil
+        draftSettings = savedSettings
+    }
+
+    private func persistToDisk() {
+        let state = PersistedAppState(
+            language: language,
+            theme: theme,
+            settings: savedSettings
+        )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(config) {
+        if let data = try? encoder.encode(state) {
             try? data.write(to: configURL)
         }
     }
@@ -169,32 +263,26 @@ final class HandsetEngine: ObservableObject {
         }
     }
 
-    // MARK: - Presets
+    // MARK: - Quick Presets (Loads into Draft; User Clicks Save to Confirm)
 
-    func applyQuickPreset(_ presetID: String) {
+    func applyPresetToDraft(_ presetID: String) {
         switch presetID {
         case "classic_audio":
-            config.singlePress = ButtonActionBinding(category: .media, mediaKind: .playPause)
-            config.doublePress = ButtonActionBinding(category: .media, mediaKind: .nextTrack)
-            config.longPress   = ButtonActionBinding(category: .aiPreset, aiPreset: .appleSiri)
-            appendLog(badge: "PRESET", detail: "Applied CLASSIC AUDIO preset")
+            draftSettings.singlePress = ButtonActionBinding(category: .media, mediaKind: .playPause)
+            draftSettings.doublePress = ButtonActionBinding(category: .media, mediaKind: .nextTrack)
+            draftSettings.longPress   = ButtonActionBinding(category: .aiPreset, aiPreset: .appleSiri)
         case "chatgpt_typeless":
-            config.singlePress = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptVoiceWindow)
-            config.doublePress = ButtonActionBinding(category: .aiPreset, aiPreset: .typelessDictation)
-            config.longPress   = ButtonActionBinding(category: .media, mediaKind: .playPause)
-            ensureTypelessRunningInBackground()
-            appendLog(badge: "PRESET", detail: "Applied CHATGPT + TYPELESS preset")
-        case "notch_ai":
-            config.singlePress = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptVoiceNotch)
-            config.doublePress = ButtonActionBinding(category: .aiPreset, aiPreset: .typelessDictation)
-            config.longPress   = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptVoiceWindow)
-            ensureTypelessRunningInBackground()
-            appendLog(badge: "PRESET", detail: "Applied NOTCH AI HOTLINE preset")
+            draftSettings.singlePress = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptVoiceCurrent)
+            draftSettings.doublePress = ButtonActionBinding(category: .aiPreset, aiPreset: .typelessDictation)
+            draftSettings.longPress   = ButtonActionBinding(category: .media, mediaKind: .playPause)
+        case "chatgpt_all_three":
+            draftSettings.singlePress = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptDictationCurrent)
+            draftSettings.doublePress = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptVoiceCurrent)
+            draftSettings.longPress   = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptVoiceNew)
         case "doubao_siri":
-            config.singlePress = ButtonActionBinding(category: .aiPreset, aiPreset: .doubaoVoice)
-            config.doublePress = ButtonActionBinding(category: .aiPreset, aiPreset: .appleSiri)
-            config.longPress   = ButtonActionBinding(category: .media, mediaKind: .playPause)
-            appendLog(badge: "PRESET", detail: "Applied DOUBAO + SIRI preset")
+            draftSettings.singlePress = ButtonActionBinding(category: .aiPreset, aiPreset: .doubaoVoice)
+            draftSettings.doublePress = ButtonActionBinding(category: .aiPreset, aiPreset: .appleSiri)
+            draftSettings.longPress   = ButtonActionBinding(category: .media, mediaKind: .playPause)
         default:
             break
         }
@@ -231,8 +319,8 @@ final class HandsetEngine: ObservableObject {
         hidManager = manager
 
         let matching: [String: Any] = [
-            kIOHIDVendorIDKey as String: config.vendorID,
-            kIOHIDProductIDKey as String: config.productID
+            kIOHIDVendorIDKey as String: savedSettings.vendorID,
+            kIOHIDProductIDKey as String: savedSettings.productID
         ]
         IOHIDManagerSetDeviceMatching(manager, matching as CFDictionary)
 
@@ -248,7 +336,6 @@ final class HandsetEngine: ObservableObject {
                 if let prod = prod, !prod.isEmpty {
                     me.detectedProductName = prod
                 }
-                me.appendLog(badge: "USB IN", detail: "\(me.detectedProductName) connected")
                 me.onStateChanged?()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                     me.applyHidutilRemap()
@@ -261,7 +348,6 @@ final class HandsetEngine: ObservableObject {
             let me = Unmanaged<HandsetEngine>.fromOpaque(ctx).takeUnretainedValue()
             DispatchQueue.main.async {
                 me.isHandsetConnected = false
-                me.appendLog(badge: "USB OUT", detail: "Handset disconnected")
                 me.onStateChanged?()
             }
         }, context)
@@ -280,16 +366,13 @@ final class HandsetEngine: ObservableObject {
     }
 
     func applyHidutilRemap() {
-        // Consumer Page (0x0C):
-        // - 0xCD Play/Pause    (51539607757) -> Keyboard F18 (30064771181)
-        // - 0xCF Voice Command (51539607759) -> Keyboard F19 (30064771182)
-        let match = "{\"VendorID\":\(config.vendorID),\"ProductID\":\(config.productID)}"
+        let match = "{\"VendorID\":\(savedSettings.vendorID),\"ProductID\":\(savedSettings.productID)}"
         let map = "{\"UserKeyMapping\":[{\"HIDKeyboardModifierMappingSrc\":51539607757,\"HIDKeyboardModifierMappingDst\":30064771181},{\"HIDKeyboardModifierMappingSrc\":51539607759,\"HIDKeyboardModifierMappingDst\":30064771182}]}"
         runHidutil(["property", "--matching", match, "--set", map])
     }
 
     func clearHidutilRemap() {
-        let match = "{\"VendorID\":\(config.vendorID),\"ProductID\":\(config.productID)}"
+        let match = "{\"VendorID\":\(savedSettings.vendorID),\"ProductID\":\(savedSettings.productID)}"
         runHidutil(["property", "--matching", match, "--set", "{\"UserKeyMapping\":[]}"])
     }
 
@@ -329,19 +412,17 @@ final class HandsetEngine: ObservableObject {
 
     func handleCarbonHotKey(id: UInt32, kind: UInt32) {
         if id == 1 {
-            // F18: Primary POP Phone button
             if kind == UInt32(kEventHotKeyPressed) {
                 onButtonDown()
             } else if kind == UInt32(kEventHotKeyReleased) {
                 onButtonUp()
             }
         } else if id == 2 {
-            // F19: Hardware Voice Command (emitted on long-hold by some headset firmwares)
             guard kind == UInt32(kEventHotKeyPressed) else { return }
             pendingSingleWork?.cancel()
             pendingLongPressWork?.cancel()
             clickCount = 0
-            triggerLongPressDeduplicated(source: "HID 0xCF")
+            triggerLongPressDeduplicated()
         }
     }
 
@@ -351,15 +432,14 @@ final class HandsetEngine: ObservableObject {
         longPressConsumedForCurrentHold = false
         pendingSingleWork?.cancel()
 
-        // Schedule hold-threshold check if Long Press is enabled
-        if config.longPress.category != .disabled {
-            let holdSec = Double(max(280, min(1500, config.longPressMs))) / 1000.0
+        if savedSettings.longPress.category != .disabled {
+            let holdSec = Double(max(280, min(1500, savedSettings.longPressMs))) / 1000.0
             let holdWork = DispatchWorkItem { [weak self] in
                 guard let self = self, self.isF18Down else { return }
                 self.longPressConsumedForCurrentHold = true
                 self.clickCount = 0
                 self.pendingSingleWork?.cancel()
-                self.triggerLongPressDeduplicated(source: "HOLD \(self.config.longPressMs)ms")
+                self.triggerLongPressDeduplicated()
             }
             pendingLongPressWork = holdWork
             DispatchQueue.main.asyncAfter(deadline: .now() + holdSec, execute: holdWork)
@@ -375,56 +455,65 @@ final class HandsetEngine: ObservableObject {
             return
         }
 
-        // Ignore release right after a hardware F19 long-press
         if Date().timeIntervalSince(lastLongPressFiredAt) < 0.45 {
             return
         }
 
         clickCount += 1
 
-        // Fast path: if Double Press is disabled, fire Single Press with zero waiting!
-        if config.doublePress.category == .disabled {
+        if savedSettings.doublePress.category == .disabled {
             clickCount = 0
-            fireGesture(.singlePress)
+            fireSavedGesture(.singlePress)
             return
         }
 
         if clickCount >= 2 {
             clickCount = 0
             pendingSingleWork?.cancel()
-            fireGesture(.doublePress)
+            fireSavedGesture(.doublePress)
             return
         }
 
-        let waitSec = Double(max(160, min(600, config.doubleClickMs))) / 1000.0
+        let waitSec = Double(max(160, min(600, savedSettings.doubleClickMs))) / 1000.0
         let singleWork = DispatchWorkItem { [weak self] in
             guard let self = self else { return }
             self.clickCount = 0
-            self.fireGesture(.singlePress)
+            self.fireSavedGesture(.singlePress)
         }
         pendingSingleWork = singleWork
         DispatchQueue.main.asyncAfter(deadline: .now() + waitSec, execute: singleWork)
     }
 
-    private func triggerLongPressDeduplicated(source: String) {
+    private func triggerLongPressDeduplicated() {
         let now = Date()
         guard now.timeIntervalSince(lastLongPressFiredAt) > 0.55 else { return }
         lastLongPressFiredAt = now
-        fireGesture(.longPress)
+        fireSavedGesture(.longPress)
     }
 
-    // MARK: - Gesture Dispatch & Execution
+    // MARK: - Gesture Dispatch
 
-    func fireGesture(_ gesture: GestureKind) {
+    func fireSavedGesture(_ gesture: GestureKind) {
         let binding: ButtonActionBinding
         switch gesture {
-        case .singlePress: binding = config.singlePress
-        case .doublePress: binding = config.doublePress
-        case .longPress:   binding = config.longPress
+        case .singlePress: binding = savedSettings.singlePress
+        case .doublePress: binding = savedSettings.doublePress
+        case .longPress:   binding = savedSettings.longPress
         }
-
         pulseUI(for: gesture)
-        appendLog(badge: gesture.zuneCode(), detail: binding.summaryText(config.language))
+        lastTriggeredLabel = gesture.zuneCode()
+        executeBinding(binding)
+    }
+
+    func testDraftGesture(_ gesture: GestureKind) {
+        let binding: ButtonActionBinding
+        switch gesture {
+        case .singlePress: binding = draftSettings.singlePress
+        case .doublePress: binding = draftSettings.doublePress
+        case .longPress:   binding = draftSettings.longPress
+        }
+        pulseUI(for: gesture)
+        lastTriggeredLabel = "TEST " + gesture.zuneCode()
         executeBinding(binding)
     }
 
@@ -463,13 +552,10 @@ final class HandsetEngine: ObservableObject {
     private func ensureAccessibilityOrPrompt() -> Bool {
         let ok = checkAXTrusted(prompt: true)
         isAccessibilityGranted = ok
-        if !ok {
-            appendLog(badge: "PERM", detail: "Accessibility permission required to send shortcut")
-        }
         return ok
     }
 
-    // MARK: - Built-in Actions
+    // MARK: - Built-in Actions (Pure Shortcut / App Launch Dispatch)
 
     private func postSystemMediaKey(_ keyType: Int32) {
         func send(down: Bool) {
@@ -530,7 +616,35 @@ final class HandsetEngine: ObservableObject {
                     }
                 }
             } else {
-                postKeyStroke(virtualKey: 0x31, flags: .maskAlternate) // Option + Space
+                postKeyStroke(virtualKey: 0x31, flags: .maskAlternate)
+            }
+
+        case .chatgptDictationCurrent:
+            // Option 1: 当前对话的语音输入 -> Activate ChatGPT.app + Cmd+Shift+D (composer.toggleDictation)
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateChatGPTAndRun { [weak self] in
+                // kVK_ANSI_D = 0x02
+                self?.postKeyStroke(virtualKey: 0x02, flags: [.maskCommand, .maskShift])
+            }
+
+        case .chatgptVoiceCurrent:
+            // Option 2: 在当前对话唤起语音聊天 -> Activate ChatGPT.app + Ctrl+Shift+V (composer.startVoiceMode)
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateChatGPTAndRun { [weak self] in
+                // kVK_ANSI_V = 0x09
+                self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift])
+            }
+
+        case .chatgptVoiceNew:
+            // Option 3: 唤起新的语音聊天 -> Activate ChatGPT.app + Cmd+N (New Chat) + Ctrl+Shift+V (Voice Mode)
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateChatGPTAndRun { [weak self] in
+                // kVK_ANSI_N = 0x2D (New Chat)
+                self?.postKeyStroke(virtualKey: 0x2D, flags: .maskCommand)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                    // kVK_ANSI_V = 0x09 (Start Voice Chat)
+                    self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift])
+                }
             }
 
         case .chatgptVoiceNotch:
@@ -546,24 +660,7 @@ final class HandsetEngine: ObservableObject {
                     }
                 }
             } else {
-                postKeyStroke(virtualKey: 0x09, flags: .maskAlternate) // Option + V
-            }
-
-        case .chatgptVoiceWindow:
-            guard ensureAccessibilityOrPrompt() else { return }
-            let appURL = URL(fileURLWithPath: "/Applications/ChatGPT.app")
-            let isRunning = !findChatGPTRunningApps().isEmpty
-            let cfg = NSWorkspace.OpenConfiguration()
-            cfg.activates = true
-            NSWorkspace.shared.openApplication(at: appURL, configuration: cfg) { [weak self] app, _ in
-                let delay: Double = isRunning ? 0.22 : 1.5
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                    app?.activate()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                        // Ctrl + Shift + V -> composer.startVoiceMode (Start or stop voice chat)
-                        self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift])
-                    }
-                }
+                postKeyStroke(virtualKey: 0x09, flags: .maskAlternate)
             }
 
         case .typelessDictation:
@@ -576,16 +673,32 @@ final class HandsetEngine: ObservableObject {
         }
     }
 
+    private func activateChatGPTAndRun(_ action: @escaping () -> Void) {
+        let appURL = URL(fileURLWithPath: "/Applications/ChatGPT.app")
+        let isRunning = !findChatGPTRunningApps().isEmpty
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = true
+        NSWorkspace.shared.openApplication(at: appURL, configuration: cfg) { app, _ in
+            let delay: Double = isRunning ? 0.22 : 1.5
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                app?.activate()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    action()
+                }
+            }
+        }
+    }
+
     private func findChatGPTRunningApps() -> [NSRunningApplication] {
         let codex = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
         if !codex.isEmpty { return codex }
         return NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.chat")
     }
 
-    // MARK: - Typeless Integration (Dynamic Modifier Support)
+    // MARK: - Typeless Shortcut Dispatch (Zero Audio Inspection)
 
-    private func usesTypelessInAnyBinding() -> Bool {
-        for b in [config.singlePress, config.doublePress, config.longPress] {
+    private func usesTypeless(in s: MappingSettings) -> Bool {
+        for b in [s.singlePress, s.doublePress, s.longPress] {
             if b.category == .aiPreset && (b.aiPreset == .typelessDictation || b.aiPreset == .typelessAsk) {
                 return true
             }
@@ -626,7 +739,6 @@ final class HandsetEngine: ObservableObject {
                 break
             }
         }
-        // Fallback to LeftCtrl
         return (0x3B, CGEventFlags(rawValue: CGEventFlags.maskControl.rawValue | 0x00000001))
     }
 
@@ -650,43 +762,24 @@ final class HandsetEngine: ObservableObject {
     private func dispatchTypelessKeys(askAnything: Bool) {
         let mod = readTypelessConfiguredModifier()
         if askAnything {
-            postKeyStroke(virtualKey: 0x31, flags: mod.downFlags) // Modifier + Space
+            postKeyStroke(virtualKey: 0x31, flags: mod.downFlags)
             return
         }
 
-        let micRunning = isDefaultInputMicRunning()
-        if typelessSessionActive && micRunning {
-            typelessSessionActive = false
+        // Pure key-sequence toggle (no audio device queries):
+        // Auto-expires toggle state after 60s so starting fresh is always reliable.
+        let now = Date()
+        if typelessToggleState && now.timeIntervalSince(typelessToggleTimestamp) < 60.0 {
+            typelessToggleState = false
             postModifierTap(keyCode: mod.keyCode, downFlags: mod.downFlags)
         } else {
-            typelessSessionActive = true
+            typelessToggleState = true
+            typelessToggleTimestamp = now
             postModifierTap(keyCode: mod.keyCode, downFlags: mod.downFlags)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.085) { [weak self] in
                 self?.postModifierTap(keyCode: mod.keyCode, downFlags: mod.downFlags)
             }
         }
-    }
-
-    private func isDefaultInputMicRunning() -> Bool {
-        var deviceID = AudioDeviceID(0)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        var addr = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultInputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &deviceID) == noErr,
-              deviceID != kAudioObjectUnknown else {
-            return false
-        }
-        var running: UInt32 = 0
-        var runSize = UInt32(MemoryLayout<UInt32>.size)
-        var runAddr = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        return AudioObjectGetPropertyData(deviceID, &runAddr, 0, nil, &runSize, &running) == noErr && running != 0
     }
 
     // MARK: - Low-Level Key Synthesis
@@ -719,7 +812,7 @@ final class HandsetEngine: ObservableObject {
         }
     }
 
-    // MARK: - Interactive Shortcut Recording
+    // MARK: - Interactive Shortcut Recording (for Draft Settings)
 
     func toggleRecordingShortcut(for gesture: GestureKind) {
         if recordingGesture == gesture {
@@ -742,9 +835,9 @@ final class HandsetEngine: ObservableObject {
                 displayString: display
             )
             switch gesture {
-            case .singlePress: self.config.singlePress.shortcut = recorded
-            case .doublePress: self.config.doublePress.shortcut = recorded
-            case .longPress:   self.config.longPress.shortcut = recorded
+            case .singlePress: self.draftSettings.singlePress.shortcut = recorded
+            case .doublePress: self.draftSettings.doublePress.shortcut = recorded
+            case .longPress:   self.draftSettings.longPress.shortcut = recorded
             }
             self.stopRecordingShortcut()
             return nil
@@ -756,18 +849,6 @@ final class HandsetEngine: ObservableObject {
         if let monitor = keyRecordMonitor {
             NSEvent.removeMonitor(monitor)
             keyRecordMonitor = nil
-        }
-    }
-
-    // MARK: - Live Log
-
-    func appendLog(badge: String, detail: String) {
-        let fmt = DateFormatter()
-        fmt.dateFormat = "HH:mm:ss.SSS"
-        let entry = HandsetLogEntry(timestamp: fmt.string(from: Date()), badge: badge, detail: detail)
-        logs.insert(entry, at: 0)
-        if logs.count > 60 {
-            logs.removeLast(logs.count - 60)
         }
     }
 }

@@ -5,7 +5,8 @@ Zero external dependencies (Python 3 standard library only).
 
 Allows any MCP-compatible AI Agent (Claude Desktop, Cursor, Antigravity, Codex/ChatGPT,
 Windsurf, Cline, etc.) to inspect and configure Native Union POP Phone button mappings
-with live hot-reload in PopPhone.app.
+in a single natural-language sentence or structured tool call, with live hot-reload
+in PopPhone.app.
 
 PRIVACY GUARANTEE:
 Only reads/writes button mapping settings (~/.config/pop-phone/config.json) and sends
@@ -16,9 +17,10 @@ zero network calls, zero voice or conversation content storage.
 import ctypes
 import json
 import platform
+import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 CONFIG_PATH = Path.home() / ".config" / "pop-phone" / "config.json"
 
@@ -145,9 +147,150 @@ def post_macos_distributed_notification(name: str, obj: Optional[str]) -> None:
         pass
 
 
+# MARK: - Natural-Language One-Sentence Parser
+
+def _infer_target_and_action(clause: str) -> Optional[Tuple[str, str]]:
+    c = clause.lower()
+    if any(k in c for k in ["关闭", "禁用", "取消", "不执行", "disable", "none", "off"]):
+        return ("disabled", "none")
+    if any(k in c for k in ["typeless"]):
+        if any(k in c for k in ["随便问", "ask"]):
+            return ("typeless", "typeless_ask")
+        return ("typeless", "typeless_dictation")
+    if any(k in c for k in ["chatgpt", "gpt"]):
+        if any(k in c for k in ["刘海", "notch"]):
+            return ("chatgpt", "chatgpt_voice_notch")
+        if any(k in c for k in ["新", "new", "通话", "语音聊天", "voice chat"]):
+            return ("chatgpt", "chatgpt_voice_new")
+        if any(k in c for k in ["打开", "窗口", "focus", "launch"]):
+            return ("chatgpt", "launch_focus")
+        return ("chatgpt", "chatgpt_dictation_current")
+    if "claude" in c:
+        if any(k in c for k in ["新建", "new"]):
+            return ("claude", "new_chat")
+        if any(k in c for k in ["快捷", "浮窗", "quick"]):
+            return ("claude", "quick_bar_option_space")
+        return ("claude", "launch_focus")
+    if any(k in c for k in ["豆包", "doubao"]):
+        if any(k in c for k in ["新建", "new"]):
+            return ("doubao", "new_chat")
+        return ("doubao", "quick_bar_option_space")
+    if "cursor" in c:
+        if any(k in c for k in ["agent", "composer", "面板"]):
+            return ("cursor", "cursor_agent_composer")
+        if any(k in c for k in ["对话", "chat"]):
+            return ("cursor", "cursor_chat")
+        return ("cursor", "launch_focus")
+    if "gemini" in c:
+        return ("gemini", "new_chat" if any(k in c for k in ["新建", "new"]) else "launch_focus")
+    if "kimi" in c:
+        return ("kimi", "new_chat" if any(k in c for k in ["新建", "new"]) else "launch_focus")
+    if "antigravity" in c:
+        return ("antigravity", "new_chat" if any(k in c for k in ["新建", "new"]) else "launch_focus")
+    if "siri" in c:
+        return ("siri", "invoke_siri")
+    if any(k in c for k in ["下一首", "下一曲", "next"]):
+        return ("media", "media_next")
+    if any(k in c for k in ["上一首", "上一曲", "prev", "previous"]):
+        return ("media", "media_prev")
+    if any(k in c for k in ["静音", "mute"]):
+        return ("media", "media_mute")
+    if any(k in c for k in ["播放", "暂停", "音乐", "play", "pause", "music", "media"]):
+        return ("media", "media_play_pause")
+    return None
+
+
+def apply_natural_language(state: Dict[str, Any], instruction: str) -> List[str]:
+    changes: List[str] = []
+    text = instruction.strip()
+    low = text.lower()
+
+    # Theme & language
+    if any(k in low for k in ["浅色", "亮色", "白色主题", "light mode", "light theme"]):
+        state["theme"] = "light"
+        changes.append("theme=light")
+    elif any(k in low for k in ["深色", "暗黑", "黑色主题", "dark mode", "dark theme"]):
+        state["theme"] = "dark"
+        changes.append("theme=dark")
+
+    if any(k in low for k in ["英文", "english"]):
+        state["language"] = "en"
+        changes.append("language=en")
+    elif any(k in low for k in ["中文", "chinese"]):
+        state["language"] = "zh"
+        changes.append("language=zh")
+
+    # Split clauses by common CN/EN punctuation
+    clauses = re.split(r"[，,。；;、\n]+", text)
+    gesture_patterns = [
+        ("singlePress", "single", ["单击", "点一下", "按一下", "短按", "single"]),
+        ("doublePress", "double", ["双击", "连按两下", "按两下", "double"]),
+        ("longPress",   "long",   ["长按", "按住", "long press", "hold", "long"]),
+    ]
+
+    for clause in clauses:
+        cl = clause.strip()
+        if not cl:
+            continue
+        cl_low = cl.lower()
+        for slot_key, short_name, keywords in gesture_patterns:
+            if any(kw in cl_low for kw in keywords):
+                inferred = _infer_target_and_action(cl)
+                if inferred:
+                    t, a = inferred
+                    state["settings"][slot_key]["target"] = t
+                    state["settings"][slot_key]["action"] = a
+                    changes.append(f"{short_name}={t}:{a}")
+                break
+
+    # Optional timing numbers like "双击 280ms" / "长按 500ms"
+    m_dbl = re.search(r"(?:双击|double)[^\d]{0,10}(\d{3})\s*ms", low)
+    if m_dbl:
+        val = max(180, min(500, int(m_dbl.group(1))))
+        state["settings"]["doubleClickMs"] = val
+        changes.append(f"doubleClickMs={val}")
+    m_lng = re.search(r"(?:长按|long)[^\d]{0,10}(\d{3,4})\s*ms", low)
+    if m_lng:
+        val = max(300, min(1000, int(m_lng.group(1))))
+        state["settings"]["longPressMs"] = val
+        changes.append(f"longPressMs={val}")
+
+    return changes
+
+
 # MARK: - MCP Tool Schemas
 
 TOOLS = [
+    {
+        "name": "popphone_quick_configure",
+        "description": "One-sentence / one-call configuration for PopPhone! Pass a natural-language instruction (Chinese or English, e.g. '单击改成ChatGPT语音输入，双击改成Typeless，长按静音，切浅色主题') and/or structured fields (single, double, long, theme, language, timing) to update all settings atomically and hot-reload PopPhone.app.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "instruction": {
+                    "type": "string",
+                    "description": "Natural-language one-sentence configuration instruction in Chinese or English.",
+                },
+                "single": {
+                    "type": "object",
+                    "properties": {"target": {"type": "string"}, "action": {"type": "string"}},
+                },
+                "double": {
+                    "type": "object",
+                    "properties": {"target": {"type": "string"}, "action": {"type": "string"}},
+                },
+                "long": {
+                    "type": "object",
+                    "properties": {"target": {"type": "string"}, "action": {"type": "string"}},
+                },
+                "theme": {"type": "string", "enum": ["dark", "light"]},
+                "language": {"type": "string", "enum": ["zh", "en"]},
+                "double_click_ms": {"type": "integer", "minimum": 180, "maximum": 500},
+                "long_press_ms": {"type": "integer", "minimum": 300, "maximum": 1000},
+            },
+            "additionalProperties": False,
+        },
+    },
     {
         "name": "popphone_get_config",
         "description": "Read the current saved PopPhone handset button mappings (single, double, long press), theme, language, and timing settings.",
@@ -155,7 +298,7 @@ TOOLS = [
     },
     {
         "name": "popphone_list_targets_and_actions",
-        "description": "List all supported Agent/App targets (e.g. chatgpt, typeless, claude, doubao, gemini, kimi, antigravity, cursor, siri, media, custom_app, system) and their valid actions.",
+        "description": "List all supported Agent/App targets and their valid actions.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
@@ -166,9 +309,9 @@ TOOLS = [
             "properties": {
                 "gesture": {"type": "string", "enum": ["single", "double", "long"]},
                 "target": {"type": "string", "enum": list(TARGETS_AND_ACTIONS.keys())},
-                "action": {"type": "string", "description": "Valid action for the chosen target (see popphone_list_targets_and_actions)."},
-                "custom_app_path": {"type": "string", "description": "Optional .app path when target is custom_app."},
-                "url_string": {"type": "string", "description": "Optional URL or shortcuts:// link when action is open_url."},
+                "action": {"type": "string"},
+                "custom_app_path": {"type": "string"},
+                "url_string": {"type": "string"},
             },
             "required": ["gesture", "target", "action"],
             "additionalProperties": False,
@@ -179,9 +322,7 @@ TOOLS = [
         "description": "Apply a built-in PopPhone quick preset and hot-reload PopPhone.app.",
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "preset": {"type": "string", "enum": list(PRESETS.keys())},
-            },
+            "properties": {"preset": {"type": "string", "enum": list(PRESETS.keys())}},
             "required": ["preset"],
             "additionalProperties": False,
         },
@@ -207,9 +348,7 @@ TOOLS = [
         "description": "Ask the running PopPhone.app to test-fire the saved single, double, or long press action immediately.",
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "gesture": {"type": "string", "enum": ["single", "double", "long"]},
-            },
+            "properties": {"gesture": {"type": "string", "enum": ["single", "double", "long"]}},
             "required": ["gesture"],
             "additionalProperties": False,
         },
@@ -218,6 +357,47 @@ TOOLS = [
 
 
 def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    if name == "popphone_quick_configure":
+        state = load_config()
+        applied: List[str] = []
+
+        if args.get("instruction"):
+            applied.extend(apply_natural_language(state, str(args["instruction"])))
+
+        slot_map = {"single": "singlePress", "double": "doublePress", "long": "longPress"}
+        for short_key, slot_key in slot_map.items():
+            if short_key in args and isinstance(args[short_key], dict):
+                t = args[short_key].get("target")
+                a = args[short_key].get("action")
+                if t in TARGETS_AND_ACTIONS:
+                    if not a or a not in TARGETS_AND_ACTIONS[t]:
+                        a = TARGETS_AND_ACTIONS[t][0]
+                    state["settings"][slot_key]["target"] = t
+                    state["settings"][slot_key]["action"] = a
+                    applied.append(f"{short_key}={t}:{a}")
+
+        if "theme" in args:
+            state["theme"] = args["theme"]
+            applied.append(f"theme={args['theme']}")
+        if "language" in args:
+            state["language"] = args["language"]
+            applied.append(f"language={args['language']}")
+        if "double_click_ms" in args:
+            state["settings"]["doubleClickMs"] = int(args["double_click_ms"])
+            applied.append(f"doubleClickMs={args['double_click_ms']}")
+        if "long_press_ms" in args:
+            state["settings"]["longPressMs"] = int(args["long_press_ms"])
+            applied.append(f"longPressMs={args['long_press_ms']}")
+
+        if applied:
+            save_config(state)
+        return {
+            "ok": True,
+            "applied_changes": applied,
+            "hot_reloaded": bool(applied) and platform.system() == "Darwin",
+            "config": state,
+        }
+
     if name == "popphone_get_config":
         return {"ok": True, "config_path": str(CONFIG_PATH), "config": load_config()}
 
@@ -234,19 +414,16 @@ def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         if target not in TARGETS_AND_ACTIONS:
             return {"ok": False, "error": f"Invalid target: {target}"}
         if action not in TARGETS_AND_ACTIONS[target]:
-            return {
-                "ok": False,
-                "error": f"Invalid action '{action}' for target '{target}'. Valid: {TARGETS_AND_ACTIONS[target]}",
-            }
+            return {"ok": False, "error": f"Invalid action '{action}' for '{target}'. Valid: {TARGETS_AND_ACTIONS[target]}"}
         state = load_config()
         slot = state["settings"][slot_map[gesture]]
         slot["target"] = target
         slot["action"] = action
-        if "custom_app_path" in args and args["custom_app_path"]:
+        if args.get("custom_app_path"):
             p = Path(args["custom_app_path"])
             slot["customAppPath"] = str(p)
             slot["customAppName"] = p.stem
-        if "url_string" in args and args["url_string"]:
+        if args.get("url_string"):
             slot["urlString"] = args["url_string"]
         save_config(state)
         return {"ok": True, "updated": {gesture: slot}, "hot_reloaded": platform.system() == "Darwin"}
@@ -314,7 +491,7 @@ def main() -> None:
                     "result": {
                         "protocolVersion": "2024-11-05",
                         "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "popphone-mcp", "version": "1.3.0"},
+                        "serverInfo": {"name": "popphone-mcp", "version": "1.3.4"},
                     },
                 }
             )

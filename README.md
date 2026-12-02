@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="Resources/logo.png" width="128" height="128" alt="PopPhone Logo" />
+
 <h1>pop phone</h1>
 
 <p>
@@ -107,7 +109,7 @@ Inspired by the iconic **Microsoft Zune HD / Zune Desktop** industrial language 
 }
 ```
 
-Available MCP tools: `popphone_get_config`, `popphone_list_targets_and_actions`, `popphone_set_gesture`, `popphone_apply_preset`, `popphone_set_preferences`, `popphone_trigger_test`. See [`mcp/README.md`](mcp/README.md) for details.
+Available MCP tools: **`popphone_quick_configure`** (one-sentence natural-language & batch setup!), `popphone_get_config`, `popphone_list_targets_and_actions`, `popphone_set_gesture`, `popphone_apply_preset`, `popphone_set_preferences`, `popphone_trigger_test`. See [`mcp/README.md`](mcp/README.md) for details.
 - **Explicit Save & Revert (显式「保存设置」确认机制)**  
   All edits stay in draft mode so you can preview each row with **`TEST ▶`** before committing with **保存设置 / SAVE SETTINGS** (or click **还原 / REVERT** to cancel).
 - **Out-of-the-Box Music Defaults (开箱即用默认配置)**  

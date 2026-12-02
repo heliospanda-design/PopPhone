@@ -22,9 +22,10 @@
 
 | Tool Name | 说明 |
 | :--- | :--- |
+| **`popphone_quick_configure`** | **一句话批量配置**：直接传入中/英文自然语言（如「单击改成 ChatGPT 语音输入，双击改成 Typeless，长按静音，切浅色主题」）或批量参数，一次调用全部生效并热加载到 `PopPhone.app` |
 | `popphone_get_config` | 读取当前已保存的单击 / 双击 / 长按配置、主题、语言与时间阈值 |
 | `popphone_list_targets_and_actions` | 列出所有支持的 Agent / 应用（ChatGPT、Claude、Typeless、豆包、Gemini、Kimi、Antigravity、Cursor、Siri、媒体控制等）及可用功能 |
-| `popphone_set_gesture` | 设置 `single` / `double` / `long` 对应的目标 Agent 与功能，并实时热加载到 `PopPhone.app` |
+| `popphone_set_gesture` | 单独设置 `single` / `double` / `long` 对应的目标 Agent 与功能，并实时热加载到 `PopPhone.app` |
 | `popphone_apply_preset` | 一键切换预设（`classic_audio` / `chatgpt_typeless` / `chatgpt_all_three` / `multi_agent`） |
 | `popphone_set_preferences` | 切换深色/浅色主题、中英文、双击/长按灵敏度与开机自启 |
 | `popphone_trigger_test` | 通知运行中的 `PopPhone.app` 立即试运行指定手势 |

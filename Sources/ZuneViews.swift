@@ -261,8 +261,62 @@ struct ZuneDeckView: View {
                         .background(ZunePalette.orange)
                     }
                     .buttonStyle(.plain)
+                } else {
+                    updateHeaderBadge
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var updateHeaderBadge: some View {
+        switch engine.updater.state {
+        case .available(let version, _, _):
+            Button {
+                engine.updater.downloadAndInstallUpdate()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 10))
+                    Text(lang == .zh ? "发现新版本 v\(version) · 一键更新并重启" : "UPDATE v\(version) · INSTALL & RELAUNCH")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.5)
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(ZunePalette.twistGradient)
+            }
+            .buttonStyle(.plain)
+        case .downloading(let version):
+            Text(lang == .zh ? "⬇ 正在下载 v\(version)..." : "⬇ DOWNLOADING v\(version)...")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundColor(ZunePalette.magenta)
+        case .installing(let version):
+            Text(lang == .zh ? "⚙ 正在安装 v\(version) 并重启..." : "⚙ INSTALLING v\(version)...")
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundColor(ZunePalette.orange)
+        default:
+            EmptyView()
+        }
+    }
+
+    private var updateButtonTitle: String {
+        switch engine.updater.state {
+        case .checking:
+            return lang == .zh ? "检查中..." : "CHECKING..."
+        case .upToDate(let v):
+            return lang == .zh ? "✓ 已是最新 v\(v)" : "✓ UP TO DATE v\(v)"
+        case .available(let v, _, _):
+            return lang == .zh ? "⬆ 一键更新 v\(v)" : "⬆ INSTALL v\(v)"
+        case .downloading(let v):
+            return lang == .zh ? "下载 v\(v)..." : "DOWNLOADING..."
+        case .installing:
+            return lang == .zh ? "正在安装..." : "INSTALLING..."
+        case .error:
+            return lang == .zh ? "重试检查更新" : "RETRY UPDATE"
+        case .idle:
+            return lang == .zh ? "检查更新 (v\(engine.updater.currentVersion))" : "CHECK UPDATES (v\(engine.updater.currentVersion))"
         }
     }
 
@@ -534,32 +588,58 @@ struct ZuneDeckView: View {
                         .lineSpacing(2)
                         .foregroundColor(palette.textSecondary)
 
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         Button {
                             engine.copyMCPConfigSnippet()
                         } label: {
                             Text(engine.mcpCopiedFlash
                                  ? (lang == .zh ? "✓ 已复制 MCP 配置" : "✓ COPIED MCP JSON")
-                                 : (lang == .zh ? "复制 MCP 配置 JSON" : "COPY MCP CONFIG JSON"))
+                                 : (lang == .zh ? "复制 MCP 配置" : "COPY MCP JSON"))
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
+                                .padding(.vertical, 5)
                                 .background(ZunePalette.twistGradient)
                         }
                         .buttonStyle(.plain)
 
+                        Button {
+                            if case .available = engine.updater.state {
+                                engine.updater.downloadAndInstallUpdate()
+                            } else {
+                                engine.updater.checkForUpdates(manual: true)
+                            }
+                        } label: {
+                            Text(updateButtonTitle)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(palette.textPrimary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(palette.bgInput)
+                                .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 2)
+
+                    HStack(spacing: 14) {
                         Toggle(isOn: $engine.draftSettings.launchAtLogin) {
                             Text(lang == .zh ? "开机自启" : "Auto-Start")
                                 .font(.system(size: 11))
                                 .foregroundColor(palette.textPrimary)
                         }
                         .toggleStyle(.checkbox)
+
+                        Toggle(isOn: $engine.draftSettings.autoCheckUpdates) {
+                            Text(lang == .zh ? "自动检查更新" : "Auto-Check Updates")
+                                .font(.system(size: 11))
+                                .foregroundColor(palette.textPrimary)
+                        }
+                        .toggleStyle(.checkbox)
                     }
-                    .padding(.top, 2)
                 }
                 .padding(11)
-                .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: 138, alignment: .topLeading)
                 .background(palette.bgCard)
                 .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
 
@@ -576,14 +656,14 @@ struct ZuneDeckView: View {
                     }
 
                     Text(lang == .zh
-                         ? "本程序及 MCP 服务仅用于硬件按键映射设置：\n• 不申请麦克风权限，不链接任何音频采集库\n• 零网络请求，绝不接触或存储任何语音与对话内容\n• 仅限个人学习与非商业使用（禁止商用）。"
-                         : "Pure HID button mapper & MCP config tool:\n• Zero microphone permission or audio APIs\n• Zero network calls; never stores any voice or chat data\n• Personal & Non-Commercial use only.")
+                         ? "本程序及 MCP 服务仅用于硬件按键映射设置：\n• 不申请麦克风权限，不链接任何音频采集库\n• 除可选的版本更新检查外零网络请求，绝不接触或存储任何语音与对话内容\n• 仅限个人学习与非商业使用（禁止商用）。"
+                         : "Pure HID button mapper & MCP config tool:\n• Zero microphone permission or audio APIs\n• Optional GitHub Release check only; never accesses or stores any voice/chat data\n• Personal & Non-Commercial use only.")
                         .font(.system(size: 11))
                         .lineSpacing(2)
                         .foregroundColor(palette.textSecondary)
                 }
                 .padding(11)
-                .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: 138, alignment: .topLeading)
                 .background(palette.bgCard)
                 .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
             }

@@ -43,6 +43,9 @@ final class HandsetEngine: ObservableObject {
     static let mcpConfigChangedNotification = Notification.Name("com.heliospanda.PopPhone.configChanged")
     static let mcpTriggerGestureNotification = Notification.Name("com.heliospanda.PopPhone.triggerGesture")
 
+    let updater = UpdateManager()
+    private var updaterCancellable: AnyCancellable?
+
     // UI appearance preferences (applied immediately for visual comfort)
     @Published var language: UILanguage {
         didSet {
@@ -254,6 +257,16 @@ final class HandsetEngine: ObservableObject {
         restartHIDMonitor()
         applyHidutilRemap()
         setupMCPDistributedObservers()
+
+        updaterCancellable = updater.$state.sink { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.objectWillChange.send()
+                self?.onStateChanged?()
+            }
+        }
+        updater.startAutoCheckLoop { [weak self] in
+            self?.savedSettings.autoCheckUpdates ?? true
+        }
 
         if savedSettings.launchAtLogin {
             syncLaunchAgent(enabled: true)

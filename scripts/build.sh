@@ -21,6 +21,7 @@ cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.ic
 
 SOURCES=(
   "$ROOT_DIR/Sources/Models.swift"
+  "$ROOT_DIR/Sources/UpdateManager.swift"
   "$ROOT_DIR/Sources/HandsetEngine.swift"
   "$ROOT_DIR/Sources/ZuneViews.swift"
   "$ROOT_DIR/Sources/AppMain.swift"

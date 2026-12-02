@@ -320,6 +320,7 @@ struct MappingSettings: Codable, Equatable {
     var longPressMs: Int = 480
     var launchAtLogin: Bool = true
     var startMinimized: Bool = false
+    var autoCheckUpdates: Bool = true
 
     // Out-of-the-box default: classic music playback + Siri
     var singlePress: ButtonActionBinding = ButtonActionBinding(
@@ -334,6 +335,25 @@ struct MappingSettings: Codable, Equatable {
         target: .siri,
         action: .invokeSiri
     )
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        vendorID = try c.decodeIfPresent(Int.self, forKey: .vendorID) ?? 0x2D1D
+        productID = try c.decodeIfPresent(Int.self, forKey: .productID) ?? 0x000F
+        doubleClickMs = try c.decodeIfPresent(Int.self, forKey: .doubleClickMs) ?? 300
+        longPressMs = try c.decodeIfPresent(Int.self, forKey: .longPressMs) ?? 480
+        launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true
+        startMinimized = try c.decodeIfPresent(Bool.self, forKey: .startMinimized) ?? false
+        autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
+        singlePress = try c.decodeIfPresent(ButtonActionBinding.self, forKey: .singlePress)
+            ?? ButtonActionBinding(target: .media, action: .mediaPlayPause)
+        doublePress = try c.decodeIfPresent(ButtonActionBinding.self, forKey: .doublePress)
+            ?? ButtonActionBinding(target: .media, action: .mediaNext)
+        longPress = try c.decodeIfPresent(ButtonActionBinding.self, forKey: .longPress)
+            ?? ButtonActionBinding(target: .siri, action: .invokeSiri)
+    }
 }
 
 // MARK: - Persisted File Wrapper (Only Key Mappings & UI Preferences, NEVER Audio/Text)

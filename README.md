@@ -84,6 +84,8 @@ Inspired by the iconic **Microsoft Zune HD / Zune Desktop** industrial language 
   Remaps **only** the Native Union POP Phone (`VID 0x2D1D : PID 0x000F`) at the USB HID layer. Your MacBook built-in keyboard and external keyboards remain 100% untouched.
 - **Two-Column Agent & Feature Picker (主页面「Agent 应用」与「功能」双选项解耦)**  
   Choose any target in Column 1 (**ChatGPT**, **Typeless**, **Claude**, **Doubao / 豆包**, **Gemini**, **Kimi**, **Antigravity**, **Cursor**, **Apple Siri**, **Media Control**, **Custom `.app`**, or **System Shortcut / URL**), then pick that Agent's dedicated action in Column 2 (e.g., ChatGPT's current-chat dictation `⌘⇧D`, new voice chat `⌃⇧V`, notch voice `⌥V`, Cursor `⌘I` / `⌘L`, Claude `⌘N`, etc.).
+- **Built-in In-App Auto-Updater (内置自动检查更新与一键升级)**  
+  Automatically checks GitHub Releases for newer versions (can be toggled off anytime in Settings) and lets you download, install, and relaunch in one click right inside `PopPhone` or the Menu Bar — no need to manually revisit GitHub.
 - **Built-in MCP Server (`mcp/popphone_mcp.py`)**  
   Let Claude Desktop, Cursor, Antigravity, Codex/ChatGPT, or any MCP-compatible Agent read and update your POP Phone mappings via natural language with instant hot-reload in `PopPhone.app`.
 
@@ -122,7 +124,7 @@ Available MCP tools: **`popphone_quick_configure`** (one-sentence natural-langua
 **PopPhone is strictly a pure hardware HID button-mapping utility:**
 - **Zero Microphone Access**: Links **no** audio, microphone, or speech frameworks (`CoreAudio`, `AVFoundation`, `AudioToolbox`, `Speech`, `RECORD_AUDIO` are completely absent) and requests **no** microphone permissions.
 - **Zero Voice / Text Storage**: Never touches, records, transcribes, reads, or stores any voice audio, clipboard content, or chat messages.
-- **100% Offline**: Zero network requests. Local config stores only button mapping enums, theme (`dark`/`light`), language (`zh`/`en`), and ms thresholds.
+- **Zero Tracking / Transparent Networking**: Makes zero telemetry or analytics calls. Only checks the public GitHub Releases API when the optional **Auto-Check Updates** toggle is enabled (can be disabled for 100% offline use). Local config stores only button mapping enums, theme (`dark`/`light`), language (`zh`/`en`), and ms thresholds.
 
 ---
 

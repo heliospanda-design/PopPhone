@@ -157,6 +157,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         menu.addItem(.separator())
 
+        switch engine.updater.state {
+        case .available(let ver, _, _):
+            let updItem = NSMenuItem(
+                title: lang == .zh ? "⬆ 发现新版本 v\(ver) — 一键更新并重启" : "⬆ Update Available v\(ver) — Install & Relaunch",
+                action: #selector(installAvailableUpdate),
+                keyEquivalent: ""
+            )
+            updItem.target = self
+            menu.addItem(updItem)
+        case .downloading(let ver):
+            let dlItem = NSMenuItem(
+                title: lang == .zh ? "⬇ 正在下载 v\(ver)..." : "⬇ Downloading v\(ver)...",
+                action: nil,
+                keyEquivalent: ""
+            )
+            dlItem.isEnabled = false
+            menu.addItem(dlItem)
+        default:
+            let chkItem = NSMenuItem(
+                title: lang == .zh ? "检查更新 (v\(engine.updater.currentVersion))..." : "Check for Updates (v\(engine.updater.currentVersion))...",
+                action: #selector(checkUpdatesManually),
+                keyEquivalent: ""
+            )
+            chkItem.target = self
+            menu.addItem(chkItem)
+        }
+
+        menu.addItem(.separator())
+
         let restoreItem = NSMenuItem(
             title: lang == .zh ? "恢复默认媒体键并退出" : "Restore Default Media Keys & Quit",
             action: #selector(restoreAndQuit),
@@ -183,6 +212,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func testSingle() { engine.fireSavedGesture(.singlePress) }
     @objc private func testDouble() { engine.fireSavedGesture(.doublePress) }
     @objc private func testLong()   { engine.fireSavedGesture(.longPress) }
+
+    @objc private func checkUpdatesManually() {
+        engine.updater.checkForUpdates(manual: true)
+    }
+
+    @objc private func installAvailableUpdate() {
+        engine.updater.downloadAndInstallUpdate()
+    }
 
     @objc private func restoreAndQuit() {
         engine.stopAndRestoreDefaultMediaKeys()

@@ -1,4 +1,4 @@
-name: Build macOS Universal App
+name: Multi-OS Build & Verify
 
 on:
   push:
@@ -8,18 +8,46 @@ on:
     branches: [ main ]
 
 jobs:
-  build:
+  build-macos:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-
       - name: Build Universal PopPhone.app
         run: |
           chmod +x scripts/build.sh
           ./scripts/build.sh
-
-      - name: Upload Build Artifact
+      - name: Upload macOS Universal Artifact
         uses: actions/upload-artifact@v4
         with:
           name: PopPhone-macOS-Universal
           path: build/PopPhone-macOS-Universal.zip
+
+  build-windows-experimental:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish Windows x64 Experimental Preview
+        run: |
+          dotnet publish platforms/windows/PopPhoneWin/PopPhoneWin.csproj -c Release -r win-x64 -o build-win
+      - name: Upload Windows Experimental Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PopPhone-Windows-x64-Experimental
+          path: build-win/
+
+  verify-linux-experimental:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax-check Linux Python Zune App
+        run: |
+          python3 -m py_compile platforms/linux/pop_phone_linux.py
+          tar -czf PopPhone-Linux-Experimental.tar.gz -C platforms/linux .
+      - name: Upload Linux Experimental Tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: PopPhone-Linux-Experimental
+          path: PopPhone-Linux-Experimental.tar.gz

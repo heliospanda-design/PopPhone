@@ -1,0 +1,3 @@
+# Grant non-root read/grab access to Native Union POP Phone (USB HID)
+SUBSYSTEM=="input", ATTRS{idVendor}=="2d1d", ATTRS{idProduct}=="000f", MODE="0660", GROUP="input"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2d1d", ATTRS{idProduct}=="000f", MODE="0660", GROUP="input"

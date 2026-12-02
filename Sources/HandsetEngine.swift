@@ -675,17 +675,46 @@ final class HandsetEngine: ObservableObject {
 
     private func activateChatGPTAndRun(_ action: @escaping () -> Void) {
         let appURL = URL(fileURLWithPath: "/Applications/ChatGPT.app")
-        let isRunning = !findChatGPTRunningApps().isEmpty
-        let cfg = NSWorkspace.OpenConfiguration()
-        cfg.activates = true
-        NSWorkspace.shared.openApplication(at: appURL, configuration: cfg) { app, _ in
-            let delay: Double = isRunning ? 0.22 : 1.5
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                app?.activate()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+        let existing = findChatGPTRunningApps().first
+
+        if let running = existing {
+            // Un-hide and forcefully bring ChatGPT to front across Spaces / displays
+            running.unhide()
+            running.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+            // Also ask NSWorkspace to reopen main window in case user closed all windows
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: appURL, configuration: cfg, completionHandler: nil)
+            waitForAppFrontmost(pid: running.processIdentifier, attemptsLeft: 25) {
+                // Brief settle so Chromium renderer receives focus before shortcut arrives
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
                     action()
                 }
             }
+        } else {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: appURL, configuration: cfg) { [weak self] app, _ in
+                guard let pid = app?.processIdentifier else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                    app?.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+                    self?.waitForAppFrontmost(pid: pid, attemptsLeft: 25) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                            action()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func waitForAppFrontmost(pid: pid_t, attemptsLeft: Int, completion: @escaping () -> Void) {
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid || attemptsLeft <= 0 {
+            completion()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+            self?.waitForAppFrontmost(pid: pid, attemptsLeft: attemptsLeft - 1, completion: completion)
         }
     }
 
@@ -782,19 +811,48 @@ final class HandsetEngine: ObservableObject {
         }
     }
 
-    // MARK: - Low-Level Key Synthesis
+    // MARK: - Low-Level Key Synthesis (Modifier-Bracketed for Electron / Chromium)
 
     private func postKeyStroke(virtualKey: CGKeyCode, flags: CGEventFlags) {
-        guard let src = CGEventSource(stateID: .hidSystemState),
-              let down = CGEvent(keyboardEventSource: src, virtualKey: virtualKey, keyDown: true),
-              let up = CGEvent(keyboardEventSource: src, virtualKey: virtualKey, keyDown: false) else {
-            return
+        guard let src = CGEventSource(stateID: .hidSystemState) else { return }
+
+        // Build ordered modifier key list so Electron/IME sees genuine flagsChanged transitions
+        var modKeys: [(CGKeyCode, CGEventFlags)] = []
+        if flags.contains(.maskControl)   { modKeys.append((0x3B, CGEventFlags(rawValue: CGEventFlags.maskControl.rawValue | 0x00000001))) }
+        if flags.contains(.maskAlternate) { modKeys.append((0x3A, CGEventFlags(rawValue: CGEventFlags.maskAlternate.rawValue | 0x00000020))) }
+        if flags.contains(.maskCommand)   { modKeys.append((0x37, CGEventFlags(rawValue: CGEventFlags.maskCommand.rawValue | 0x00000008))) }
+        if flags.contains(.maskShift)     { modKeys.append((0x38, CGEventFlags(rawValue: CGEventFlags.maskShift.rawValue | 0x00000002))) }
+
+        var activeFlags = CGEventFlags()
+        for (modCode, modFlag) in modKeys {
+            activeFlags.insert(modFlag)
+            if let modDown = CGEvent(keyboardEventSource: src, virtualKey: modCode, keyDown: true) {
+                modDown.type = .flagsChanged
+                modDown.flags = activeFlags
+                modDown.post(tap: .cghidEventTap)
+            }
+            usleep(12_000)
         }
-        down.flags = flags
-        up.flags = flags
-        down.post(tap: .cghidEventTap)
-        usleep(25_000)
-        up.post(tap: .cghidEventTap)
+
+        if let down = CGEvent(keyboardEventSource: src, virtualKey: virtualKey, keyDown: true),
+           let up = CGEvent(keyboardEventSource: src, virtualKey: virtualKey, keyDown: false) {
+            down.flags = activeFlags.isEmpty ? flags : activeFlags
+            up.flags = activeFlags.isEmpty ? flags : activeFlags
+            down.post(tap: .cghidEventTap)
+            usleep(30_000)
+            up.post(tap: .cghidEventTap)
+            usleep(15_000)
+        }
+
+        for (modCode, modFlag) in modKeys.reversed() {
+            activeFlags.remove(modFlag)
+            if let modUp = CGEvent(keyboardEventSource: src, virtualKey: modCode, keyDown: false) {
+                modUp.type = .flagsChanged
+                modUp.flags = activeFlags
+                modUp.post(tap: .cghidEventTap)
+            }
+            usleep(10_000)
+        }
     }
 
     private func postModifierTap(keyCode: CGKeyCode, downFlags: CGEventFlags) {

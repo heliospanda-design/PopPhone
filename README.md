@@ -1,24 +1,69 @@
-# PopPhone — Zune-Style Remapper for Native Union POP Phone
+<div align="center">
 
-<p align="center">
-  <strong>Turn the retro Native Union POP Phone (USB-C) physical handset button into a customizable AI & media controller.</strong><br/>
-  <em>将 Native Union POP Phone 复古电话听筒上的实体接听键，改造为可自定义单击 / 双击 / 长按的轻量效率与 AI 语音控制器。</em>
+<h1>pop phone</h1>
+
+<p>
+  <strong>Microsoft Zune-Styled Hardware Button Remapper for Native Union POP Phone (USB-C)</strong><br/>
+  <em>将 Native Union POP Phone 复古电话听筒的实体按键，改造为可自由定制单击 / 双击 / 长按的 AI 语音与媒体效率控制器</em>
 </p>
 
-<p align="center">
-  <img src="Resources/preview.png" width="49%" alt="PopPhone Zune Dark Theme" />
-  <img src="Resources/preview-light.png" width="49%" alt="PopPhone Zune Light Theme" />
+<p>
+  <img src="https://img.shields.io/badge/macOS-13.0%2B%20Universal-EC008C?style=flat-square" alt="macOS 13+ Universal"/>
+  <img src="https://img.shields.io/badge/UI-Microsoft%20Zune%20Dark%20%26%20Light-F26522?style=flat-square" alt="Zune Dark & Light"/>
+  <img src="https://img.shields.io/badge/Privacy-Zero%20Mic%20%7C%20Zero%20Voice%20Storage-111113?style=flat-square" alt="Zero Voice Storage"/>
+  <img src="https://img.shields.io/badge/License-Non--Commercial%20Only-E31C79?style=flat-square" alt="Non-Commercial Only"/>
 </p>
+
+<p>
+  <a href="https://github.com/heliospanda-design/PopPhone/releases/latest"><strong>⬇️ Download Latest Release / 下载最新版本</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#-ui-gallery--界面预览">UI Gallery / 界面预览</a>
+  &nbsp;·&nbsp;
+  <a href="#-platform-support--平台支持矩阵">Platform Matrix / 多平台支持</a>
+  &nbsp;·&nbsp;
+  <a href="#-license--版权与不可商用声明">Non-Commercial License / 不可商用声明</a>
+</p>
+
+</div>
 
 ---
 
-## ⚠️ Platform Support & Testing Disclaimer / 系统兼容性与试用声明
+## 🎨 UI Gallery / 界面预览
 
-> **重要声明 / Important Notice**：  
+Inspired by the iconic **Microsoft Zune HD / Zune Desktop** industrial language — compact non-fullscreen (`720 × 520`) player deck, sharp geometric cards, Zune Magenta-to-Orange (`#EC008C → #F26522`) twist spine, one-click **Obsidian Dark / Ceramic Light** theme switching, and explicit **Save / Revert** confirmation.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="Resources/preview.png" alt="PopPhone Obsidian Dark Theme" /><br/>
+      <sub><strong>Obsidian Dark Theme（深色主题 · 按键映射）</strong></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="Resources/preview-light.png" alt="PopPhone Ceramic Light Theme" /><br/>
+      <sub><strong>Ceramic Light Theme（浅色主题 · 按键映射）</strong></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="Resources/preview-presets.png" alt="PopPhone Quick Presets" /><br/>
+      <sub><strong>Quick Presets（一键预设方案 · 含 ChatGPT 三件套）</strong></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="Resources/preview-privacy.png" alt="PopPhone Settings and Privacy" /><br/>
+      <sub><strong>Timing & Privacy（灵敏度参数与零语音隐私声明）</strong></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## ⚠️ Platform Support & Testing Disclaimer / 平台支持矩阵与试用声明
+
+> **重要测试声明 / Important Testing Notice**：  
 > 本项目**仅在当前版本 macOS（macOS 27.0.1 / Apple Silicon）上完成真机实测与完整验证**。  
-> **Windows、Linux 以及移动端（iOS / iPadOS 与 Android）版本均为实验性试用版本（Experimental Preview）**，尚未在对应系统真机上进行完整回归测试，欢迎持有同款设备的开发者试用、反馈或提交 PR！
+> **Windows、Linux 以及移动端（iOS / iPadOS 与 Android）版本均为实验性试用版本（Experimental Preview）**，尚未在对应系统真机上进行完整回归测试，欢迎社区测试并提交 Issue / PR！
 
-| Platform / 平台 | Status / 状态 | Location / 目录 | Tech Stack / 实现方式 |
+| Platform / 平台 | Status / 测试状态 | Directory / 目录 | Technical Approach / 核心技术 |
 | :--- | :--- | :--- | :--- |
 | **macOS** (Apple Silicon & Intel) | ✅ **Verified / 已真机实测** | [`Sources/`](Sources/) | Native Swift + SwiftUI + `hidutil` + Carbon HotKey |
 | **Windows 10 / 11** | 🧪 **Experimental / 试用版本** | [`platforms/windows/`](platforms/windows/) | .NET 8 WPF + Win32 Raw Input HID (`2D1D:000F`) |
@@ -28,58 +73,55 @@
 
 ---
 
-## 🔒 Strict Zero-Voice Privacy Guarantee / 隐私与零语音存储承诺
+## ✨ Core Features / 核心功能
 
-**PopPhone is strictly a pure hardware HID button-to-shortcut/app configuration utility across all platforms.**
-- **Zero Microphone Access**: Links **no** audio, microphone, or speech frameworks (`CoreAudio`, `AVFoundation`, `AudioToolbox`, `Speech`, `RECORD_AUDIO` are completely absent), and requests **no** microphone permissions.
-- **Zero Voice / Chat Storage**: Never touches, records, transcribes, reads, or stores any voice streams, clipboard data, or conversation content.
-- **100% Offline**: Makes zero network requests. Only your button mapping choices, theme (`dark` / `light`), and timing numbers are stored locally **when you explicitly click Save Settings**.
-
----
-
-## ✨ Features / 核心特性
-
-- **Per-Device HID Remapping (设备级精准重映射，不干扰键盘)**  
-  Targets **only** the Native Union POP Phone (`VendorID: 0x2D1D`, `ProductID: 0x000F`), leaving your built-in and external keyboards completely untouched.
-- **Three Distinct ChatGPT Voice Modes + Full Action Suite (细分三种 ChatGPT 交互与丰富动作)**  
-  - **ChatGPT — Dictate in Current Chat (`⌘⇧D` 当前对话语音输入)**: Transcribes speech directly into the composer of your currently open chat.
-  - **ChatGPT — Voice Chat in Current Chat (`⌃⇧V` 在当前对话唤起语音聊天)**: Starts or hangs up live two-way Realtime Voice inside your active conversation thread.
-  - **ChatGPT — Start New Voice Chat (`⌘N + ⌃⇧V` 唤起新的语音聊天)**: Opens a fresh conversation and immediately starts live Voice Chat.
-  - **ChatGPT — Notch Overlay Voice (`⌥V` 顶部刘海悬浮语音)**
-  - **Typeless Hands-Free Dictation & Ask Anything**, **Doubao (豆包)**, **Claude Desktop**, **Apple Siri**
-  - **Media Controls** (default out-of-the-box: `Play/Pause`, `Next Track`, `Apple Siri`), **Launch Any App**, **Custom Shortcut Recorder**, and **URL / Apple Shortcuts**.
-- **Explicit Save & Revert Workflow (显式「保存设置」确认机制)**  
-  Preview draft mappings with **`TEST ▶`** before clicking **Save Settings / 保存设置** (or **Revert / 还原** to discard edits).
-- **Dual Microsoft Zune Themes: Obsidian Dark & Ceramic Light (深色 / 浅色双 Zune 主题)**  
-  Compact non-fullscreen `720 × 520` desktop deck with one-click **`☀ 浅色 / ☾ 深色`** and **`中文 / EN`** toggles.
+- **Per-Device HID Isolation (设备级精准隔离，不干扰键盘)**  
+  Remaps **only** the Native Union POP Phone (`VID 0x2D1D : PID 0x000F`) at the USB HID layer. Your MacBook built-in keyboard and external keyboards remain 100% untouched.
+- **Three Distinct ChatGPT Voice Modes (ChatGPT 语音交互三模式细分)**  
+  - **ChatGPT：当前对话语音输入 (`⌘⇧D`)** — Dictate directly into the composer of your active chat.
+  - **ChatGPT：在当前对话唤起语音聊天 (`⌃⇧V`)** — Start or hang up live two-way Realtime Voice inside your current thread.
+  - **ChatGPT：唤起新的语音聊天 (`⌘N + ⌃⇧V`)** — Open a fresh conversation and immediately enter Realtime Voice.
+  - *(Plus `⌥V` Notch Overlay Voice, Typeless Hands-Free Dictation, Doubao, Claude, Apple Siri, Media Play/Pause/Next/Prev/Mute, Launch Any `.app`, Custom Shortcut Recorder, and URL / Apple Shortcuts)*
+- **Explicit Save & Revert (显式「保存设置」确认机制)**  
+  All edits stay in draft mode so you can preview each row with **`TEST ▶`** before committing with **保存设置 / SAVE SETTINGS** (or click **还原 / REVERT** to cancel).
+- **Out-of-the-Box Music Defaults (开箱即用默认配置)**  
+  New installs default to **Single: Play/Pause**, **Double: Next Track**, **Long: Apple Siri** — ready for any POP Phone owner on day one.
 
 ---
 
-## 🚀 Installation / 安装与使用
+## 🔒 Strict Zero-Voice Privacy Guarantee / 零语音隐私承诺
 
-### macOS (Verified / 已实测)
-1. Download **`PopPhone-macOS-Universal.zip`** from [**Releases**](../../releases), unzip, and move `PopPhone.app` to `/Applications`.
+**PopPhone is strictly a pure hardware HID button-mapping utility:**
+- **Zero Microphone Access**: Links **no** audio, microphone, or speech frameworks (`CoreAudio`, `AVFoundation`, `AudioToolbox`, `Speech`, `RECORD_AUDIO` are completely absent) and requests **no** microphone permissions.
+- **Zero Voice / Text Storage**: Never touches, records, transcribes, reads, or stores any voice audio, clipboard content, or chat messages.
+- **100% Offline**: Zero network requests. Local config stores only button mapping enums, theme (`dark`/`light`), language (`zh`/`en`), and ms thresholds.
+
+---
+
+## 🚀 Quick Start (macOS) / 快速安装
+
+### Option 1: Prebuilt Universal App (推荐直接下载)
+1. Download **`PopPhone-macOS-Universal.zip`** from [**Releases**](https://github.com/heliospanda-design/PopPhone/releases/latest), unzip, and drag `PopPhone.app` to `/Applications`.
 2. If macOS Gatekeeper prompts on first launch:
    ```zsh
    xattr -cr /Applications/PopPhone.app
    open /Applications/PopPhone.app
    ```
-3. Or build from source (macOS 13.0+ & Xcode Command Line Tools):
-   ```zsh
-   git clone https://github.com/heliospanda-design/PopPhone.git
-   cd PopPhone
-   ./scripts/build.sh
-   open build/PopPhone.app
-   ```
+3. When using **AI Presets** or **Custom Keyboard Shortcuts**, grant **Accessibility / 辅助功能** permission once so `PopPhone` can send keyboard shortcuts to target apps.
 
-### Windows / Linux / iOS / Android (Experimental Preview / 试用版本)
-- **Windows**: See [`platforms/windows/README.md`](platforms/windows/README.md) (or download the CI build from GitHub Actions).
-- **Linux**: See [`platforms/linux/README.md`](platforms/linux/README.md).
-- **iOS / iPadOS**: See [`platforms/ios/README.md`](platforms/ios/README.md).
-- **Android**: See [`platforms/android/README.md`](platforms/android/README.md).
+### Option 2: Build from Source (源码一键编译)
+```zsh
+git clone https://github.com/heliospanda-design/PopPhone.git
+cd PopPhone
+./scripts/build.sh
+open build/PopPhone.app
+```
 
 ---
 
-## 📄 License
+## 🚫 License / 版权与不可商用声明
 
-MIT License.
+> **本项目采用 [PopPhone Non-Commercial Source-Available License](LICENSE)（不可商用许可协议）。**  
+> **仅限个人学习、研究与非商业用途免费使用与分享，严禁任何形式的商业用途**（包括但不限于商业售卖、付费分发、捆绑硬件/软件商品销售或提供收费服务）。
+>
+> *This project is licensed strictly for **personal, educational, and non-commercial use only**. Any commercial use, paid distribution, or commercial bundling is strictly prohibited without prior written consent from the author. See [LICENSE](LICENSE) for full terms.*

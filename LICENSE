@@ -1,21 +1,29 @@
-MIT License
+PopPhone Non-Commercial Source-Available License (不可商用许可协议)
 
-Copyright (c) 2026 heliospanda-design
+Copyright (c) 2026 heliospanda-design. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+【中文声明 / Chinese Notice】
+本软件及相关源码、图标与界面设计仅限个人学习、研究与非商业用途免费使用与分享。
+严禁任何形式的商业用途，包括但不限于：
+1. 将本软件或其修改版本直接或间接用于商业销售、付费分发、打包捆绑硬件售卖或提供收费服务；
+2. 未经作者书面授权，将本项目的源码、编译产物或 UI 设计用于商业产品、企业内部商业化发行或营利性渠道。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+【English Terms】
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+and associated documentation files (the "Software"), to use, copy, modify, and distribute the
+Software strictly for PERSONAL, EDUCATIONAL, AND NON-COMMERCIAL PURPOSES ONLY, subject to the
+following conditions:
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1. NON-COMMERCIAL USE ONLY: You may NOT use the Software, any derivative works, compiled
+   binaries, or UI assets for any commercial purpose, including but not limited to selling,
+   licensing, bundling with commercial hardware/software products, monetized distribution, or
+   offering paid services based on the Software without prior written permission from the
+   copyright holder.
+2. ATTRIBUTION: The above copyright notice and this permission notice shall be included in
+   all copies or substantial portions of the Software.
+3. NO WARRANTY: THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+   PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+   BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+   TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+   OTHER DEALINGS IN THE SOFTWARE.

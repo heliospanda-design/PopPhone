@@ -6,7 +6,6 @@ import AppKit
 struct ZunePalette {
     let isDark: Bool
 
-    // Brand Zune Twist Accents (Shared Signature Identity)
     static let magenta = Color(red: 0.925, green: 0.000, blue: 0.549) // #EC008C
     static let orange  = Color(red: 0.949, green: 0.396, blue: 0.133) // #F26522
 
@@ -20,14 +19,14 @@ struct ZunePalette {
 
     var bgPrimary: Color {
         isDark
-            ? Color(red: 0.067, green: 0.067, blue: 0.075) // #111113 Zune Matte Black
-            : Color(red: 0.957, green: 0.953, blue: 0.965) // #F4F3F6 Zune Ceramic Pearl
+            ? Color(red: 0.067, green: 0.067, blue: 0.075) // #111113
+            : Color(red: 0.957, green: 0.953, blue: 0.965) // #F4F3F6
     }
 
     var bgCard: Color {
         isDark
             ? Color(red: 0.106, green: 0.106, blue: 0.122) // #1B1B1F
-            : Color.white                                  // #FFFFFF
+            : Color.white
     }
 
     var bgCardActive: Color {
@@ -53,7 +52,7 @@ struct ZunePalette {
     }
 
     var textPrimary: Color {
-        isDark ? Color.white : Color(red: 0.078, green: 0.078, blue: 0.094) // #141418
+        isDark ? Color.white : Color(red: 0.078, green: 0.078, blue: 0.094)
     }
 
     var textSecondary: Color {
@@ -86,13 +85,13 @@ enum ZunePivotTab: String, CaseIterable, Identifiable {
         case (.controls, .en): return "controls"
         case (.presets, .zh):  return "快捷预设"
         case (.presets, .en):  return "presets"
-        case (.hardware, .zh): return "参数与隐私"
-        case (.hardware, .en): return "settings & privacy"
+        case (.hardware, .zh): return "参数 · MCP · 隐私"
+        case (.hardware, .en): return "settings & mcp"
         }
     }
 }
 
-// MARK: - Root Zune Deck View (Compact Non-Fullscreen 720x520)
+// MARK: - Root Zune Deck View (Compact Non-Fullscreen 740x540)
 
 struct ZuneDeckView: View {
     @ObservedObject var engine: HandsetEngine
@@ -105,10 +104,8 @@ struct ZuneDeckView: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            // Theme background canvas
             palette.bgPrimary.ignoresSafeArea()
 
-            // Subtle Zune ambient corner glow
             RadialGradient(
                 colors: [
                     ZunePalette.magenta.opacity(palette.glowOpacity),
@@ -122,7 +119,6 @@ struct ZuneDeckView: View {
             .ignoresSafeArea()
             .allowsHitTesting(false)
 
-            // Cropped oversized Zune editorial background watermark
             VStack {
                 Spacer()
                 HStack {
@@ -136,13 +132,11 @@ struct ZuneDeckView: View {
             }
             .allowsHitTesting(false)
 
-            // Signature 4px Zune Magenta-to-Orange left spine
             Rectangle()
                 .fill(ZunePalette.verticalSpineGradient)
                 .frame(width: 4)
                 .ignoresSafeArea()
 
-            // Main content column
             VStack(alignment: .leading, spacing: 0) {
                 headerSection
                     .padding(.top, 28)
@@ -165,23 +159,23 @@ struct ZuneDeckView: View {
                     case .presets:
                         presetsSection
                     case .hardware:
-                        hardwareAndPrivacySection
+                        hardwareAndMCPSection
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.horizontal, 28)
-                .padding(.top, 14)
-                .padding(.bottom, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
 
                 saveFooterBar
             }
             .padding(.leading, 4)
         }
-        .frame(width: 720, height: 520)
+        .frame(width: 740, height: 540)
         .preferredColorScheme(engine.theme == .dark ? .dark : .light)
     }
 
-    // MARK: - Header (Title + Theme Switcher + Language Switcher)
+    // MARK: - Header
 
     private var headerSection: some View {
         HStack(alignment: .top) {
@@ -209,7 +203,6 @@ struct ZuneDeckView: View {
 
             VStack(alignment: .trailing, spacing: 8) {
                 HStack(spacing: 8) {
-                    // Theme Switcher [ ☀ 浅色 | ☾ 深色 ]
                     HStack(spacing: 0) {
                         ForEach([UIThemeMode.light, UIThemeMode.dark], id: \.rawValue) { mode in
                             let active = (engine.theme == mode)
@@ -231,7 +224,6 @@ struct ZuneDeckView: View {
                     }
                     .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
 
-                    // Language Switcher [ 中文 | EN ]
                     HStack(spacing: 0) {
                         ForEach(UILanguage.allCases, id: \.rawValue) { item in
                             let active = (lang == item)
@@ -301,8 +293,8 @@ struct ZuneDeckView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(tab.label(lang))
-                            .font(.system(size: lang == .en ? 19 : 16, weight: isSelected ? .semibold : .light))
-                            .tracking(lang == .en ? -0.4 : 0.4)
+                            .font(.system(size: lang == .en ? 18 : 15, weight: isSelected ? .semibold : .light))
+                            .tracking(lang == .en ? -0.3 : 0.4)
                             .foregroundColor(isSelected ? palette.textPrimary : palette.textDim)
 
                         Rectangle()
@@ -326,10 +318,26 @@ struct ZuneDeckView: View {
         }
     }
 
-    // MARK: - Tab 1: Controls (Edits Draft; Committed via Save Button)
+    // MARK: - Tab 1: Two-Column Agent / App + Action Mapping
 
     private var controlsSection: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
+            // Column headers so Agent vs Action separation is immediately obvious
+            HStack(spacing: 12) {
+                Text(lang == .zh ? "触发手势" : "GESTURE")
+                    .frame(width: 126, alignment: .leading)
+                Text(lang == .zh ? "1. 选择 Agent / 应用" : "1. TARGET AGENT / APP")
+                    .frame(width: 162, alignment: .leading)
+                Text(lang == .zh ? "2. 选择对应功能" : "2. FEATURE / ACTION")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(lang == .zh ? "试运行" : "TEST")
+                    .frame(width: 64, alignment: .center)
+            }
+            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .tracking(0.8)
+            .foregroundColor(palette.textDim)
+            .padding(.horizontal, 17)
+
             ZuneGestureCard(
                 gesture: .singlePress,
                 binding: $engine.draftSettings.singlePress,
@@ -368,7 +376,7 @@ struct ZuneDeckView: View {
         }
     }
 
-    // MARK: - Tab 2: Quick Presets (Loads into Draft -> Click Save to Apply)
+    // MARK: - Tab 2: Quick Presets
 
     private var presetsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -384,8 +392,8 @@ struct ZuneDeckView: View {
                     code: "01 // DEFAULT AUDIO",
                     title: lang == .zh ? "经典音乐线控（默认）" : "Classic Music Control",
                     desc: lang == .zh
-                        ? "单击：播放/暂停\n双击：下一首音乐\n长按：唤醒 Apple Siri"
-                        : "Single: Play / Pause\nDouble: Next Track\nLong: Apple Siri"
+                        ? "单击：音乐与媒体 · 播放/暂停\n双击：音乐与媒体 · 下一首\n长按：Apple Siri · 唤醒"
+                        : "Single: Media · Play / Pause\nDouble: Media · Next Track\nLong: Apple Siri"
                 )
 
                 presetTile(
@@ -393,8 +401,8 @@ struct ZuneDeckView: View {
                     code: "02 // CHATGPT + TYPELESS",
                     title: lang == .zh ? "ChatGPT 语音 + Typeless" : "ChatGPT + Typeless",
                     desc: lang == .zh
-                        ? "单击：ChatGPT 当前对话语音聊天\n双击：Typeless 免提语音输入\n长按：音乐播放/暂停"
-                        : "Single: ChatGPT Current Voice\nDouble: Typeless Dictation\nLong: Play / Pause"
+                        ? "单击：ChatGPT · 当前对话语音聊天\n双击：Typeless · 免提语音听写\n长按：音乐与媒体 · 播放/暂停"
+                        : "Single: ChatGPT · Current Voice Chat\nDouble: Typeless · Dictation\nLong: Media · Play / Pause"
                 )
 
                 presetTile(
@@ -402,17 +410,17 @@ struct ZuneDeckView: View {
                     code: "03 // CHATGPT FULL SUITE",
                     title: lang == .zh ? "ChatGPT 全场景三件套" : "ChatGPT 3-Mode Suite",
                     desc: lang == .zh
-                        ? "单击：当前对话语音输入 (⌘⇧D)\n双击：当前对话语音聊天 (⌃⇧V)\n长按：唤起新的语音聊天 (⌘N+⌃⇧V)"
-                        : "Single: Dictate in Current Chat\nDouble: Voice in Current Chat\nLong: Start New Voice Chat"
+                        ? "单击：ChatGPT · 当前对话语音输入\n双击：ChatGPT · 当前对话语音聊天\n长按：ChatGPT · 唤起新的语音聊天"
+                        : "Single: ChatGPT · Dictate Current\nDouble: ChatGPT · Voice Current\nLong: ChatGPT · New Voice Chat"
                 )
 
                 presetTile(
-                    id: "doubao_siri",
-                    code: "04 // DOUBAO + SIRI",
-                    title: lang == .zh ? "豆包 + Siri 助手模式" : "Doubao + Siri",
+                    id: "multi_agent",
+                    code: "04 // MULTI-AGENT WORKBENCH",
+                    title: lang == .zh ? "多 Agent 协同工作台" : "Multi-Agent Workbench",
                     desc: lang == .zh
-                        ? "单击：唤起豆包桌面快捷框\n双击：唤醒 Apple Siri\n长按：音乐播放/暂停"
-                        : "Single: Doubao Quick Bar\nDouble: Apple Siri\nLong: Play / Pause"
+                        ? "单击：ChatGPT · 当前对话语音聊天\n双击：Claude · 聚焦并新建对话\n长按：Cursor · 打开 Agent 面板 (⌘I)"
+                        : "Single: ChatGPT · Current Voice\nDouble: Claude · New Chat\nLong: Cursor · Agent Panel (⌘I)"
                 )
             }
         }
@@ -449,30 +457,29 @@ struct ZuneDeckView: View {
 
                 Spacer()
             }
-            .frame(maxWidth: .infinity, minHeight: 106, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
             .background(palette.bgCard)
             .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - Tab 3: Hardware Parameters & Privacy Guarantee
+    // MARK: - Tab 3: Hardware, MCP Server Integration & Zero-Voice Privacy
 
-    private var hardwareAndPrivacySection: some View {
+    private var hardwareAndMCPSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Timing Sliders Card
-            VStack(alignment: .leading, spacing: 10) {
+            // Timing Sliders
+            VStack(alignment: .leading, spacing: 8) {
                 Text(lang == .zh ? "按键手感参数 // TIMING" : "BUTTON TIMING // THRESHOLDS")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .tracking(1.4)
                     .foregroundColor(ZunePalette.magenta)
 
-                HStack(spacing: 18) {
+                HStack(spacing: 16) {
                     Text(lang == .zh ? "双击判定间隔" : "Double-Press Window")
                         .font(.system(size: 12))
                         .foregroundColor(palette.textPrimary)
-                        .frame(width: 130, alignment: .leading)
-
+                        .frame(width: 126, alignment: .leading)
                     Slider(
                         value: Binding(
                             get: { Double(engine.draftSettings.doubleClickMs) },
@@ -482,19 +489,17 @@ struct ZuneDeckView: View {
                         step: 10
                     )
                     .tint(ZunePalette.magenta)
-
                     Text("\(engine.draftSettings.doubleClickMs) ms")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundColor(palette.textPrimary)
-                        .frame(width: 64, alignment: .trailing)
+                        .frame(width: 58, alignment: .trailing)
                 }
 
-                HStack(spacing: 18) {
+                HStack(spacing: 16) {
                     Text(lang == .zh ? "长按触发阈值" : "Long-Press Hold Time")
                         .font(.system(size: 12))
                         .foregroundColor(palette.textPrimary)
-                        .frame(width: 130, alignment: .leading)
-
+                        .frame(width: 126, alignment: .leading)
                     Slider(
                         value: Binding(
                             get: { Double(engine.draftSettings.longPressMs) },
@@ -504,51 +509,61 @@ struct ZuneDeckView: View {
                         step: 20
                     )
                     .tint(ZunePalette.orange)
-
                     Text("\(engine.draftSettings.longPressMs) ms")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundColor(palette.textPrimary)
-                        .frame(width: 64, alignment: .trailing)
+                        .frame(width: 58, alignment: .trailing)
                 }
             }
-            .padding(12)
+            .padding(11)
             .background(palette.bgCard)
             .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
 
-            HStack(alignment: .top, spacing: 12) {
-                // Startup Settings
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(lang == .zh ? "启动与设备 // SYSTEM" : "STARTUP & USB HID")
+            HStack(alignment: .top, spacing: 10) {
+                // MCP Integration Card
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(lang == .zh ? "MCP 协议接入 // AGENT CONTROL" : "MCP SERVER // AGENT CONTROL")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .tracking(1.4)
+                        .tracking(1.2)
                         .foregroundColor(ZunePalette.orange)
 
-                    Toggle(isOn: $engine.draftSettings.launchAtLogin) {
-                        Text(lang == .zh ? "登录 macOS 时自动启动" : "Launch at login")
-                            .font(.system(size: 12))
-                            .foregroundColor(palette.textPrimary)
-                    }
-                    .toggleStyle(.checkbox)
-
-                    Toggle(isOn: $engine.draftSettings.startMinimized) {
-                        Text(lang == .zh ? "开机静默驻留右上角菜单栏" : "Start minimized to Menu Bar")
-                            .font(.system(size: 12))
-                            .foregroundColor(palette.textPrimary)
-                    }
-                    .toggleStyle(.checkbox)
-
-                    Text(String(format: "USB VID: 0x%04X  PID: 0x%04X",
-                                engine.draftSettings.vendorID, engine.draftSettings.productID))
-                        .font(.system(size: 10, design: .monospaced))
+                    Text(lang == .zh
+                         ? "支持在 Claude / Cursor / Antigravity / Codex 中通过标准 MCP 协议读取或修改话筒按键配置，修改后本窗口自动实时热加载。"
+                         : "Connect via stdio MCP (`mcp/popphone_mcp.py`) in Claude, Cursor, Antigravity, or Codex to inspect and configure handset mappings with live hot-reload.")
+                        .font(.system(size: 11))
+                        .lineSpacing(2)
                         .foregroundColor(palette.textSecondary)
-                        .padding(.top, 2)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            engine.copyMCPConfigSnippet()
+                        } label: {
+                            Text(engine.mcpCopiedFlash
+                                 ? (lang == .zh ? "✓ 已复制 MCP 配置" : "✓ COPIED MCP JSON")
+                                 : (lang == .zh ? "复制 MCP 配置 JSON" : "COPY MCP CONFIG JSON"))
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(ZunePalette.twistGradient)
+                        }
+                        .buttonStyle(.plain)
+
+                        Toggle(isOn: $engine.draftSettings.launchAtLogin) {
+                            Text(lang == .zh ? "开机自启" : "Auto-Start")
+                                .font(.system(size: 11))
+                                .foregroundColor(palette.textPrimary)
+                        }
+                        .toggleStyle(.checkbox)
+                    }
+                    .padding(.top, 2)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
+                .padding(11)
+                .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
                 .background(palette.bgCard)
                 .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
 
-                // Strict Zero-Voice Privacy Architecture Card
+                // Strict Zero-Voice Privacy Card
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Image(systemName: "lock.shield.fill")
@@ -561,21 +576,21 @@ struct ZuneDeckView: View {
                     }
 
                     Text(lang == .zh
-                         ? "本程序仅作为纯硬件按键重映射设置工具：\n• 不申请麦克风权限，不链接任何音频采集库\n• 不发起任何网络请求，不读取剪贴板\n• 本地仅保存按键映射配置，绝不接触、记录或存储任何语音及对话内容。"
-                         : "Pure hardware HID button mapper:\n• Zero microphone permission or audio APIs\n• Zero network requests or clipboard access\n• Stores only button mappings; never accesses or stores any voice or chat content.")
+                         ? "本程序及 MCP 服务仅用于硬件按键映射设置：\n• 不申请麦克风权限，不链接任何音频采集库\n• 零网络请求，绝不接触或存储任何语音与对话内容\n• 仅限个人学习与非商业使用（禁止商用）。"
+                         : "Pure HID button mapper & MCP config tool:\n• Zero microphone permission or audio APIs\n• Zero network calls; never stores any voice or chat data\n• Personal & Non-Commercial use only.")
                         .font(.system(size: 11))
                         .lineSpacing(2)
                         .foregroundColor(palette.textSecondary)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)
+                .padding(11)
+                .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
                 .background(palette.bgCard)
                 .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
             }
         }
     }
 
-    // MARK: - Explicit Save Action Bar (Always Visible at Bottom)
+    // MARK: - Explicit Save Action Bar
 
     private var saveFooterBar: some View {
         VStack(spacing: 0) {
@@ -589,8 +604,8 @@ struct ZuneDeckView: View {
                         .font(.system(size: 10))
                         .foregroundColor(palette.textDim)
                     Text(lang == .zh
-                         ? "纯按键映射工具 · 不接触或存储任何语音内容"
-                         : "Pure HID Mapper · Never accesses or stores any voice content")
+                         ? "纯按键映射工具 · 不接触或存储任何语音内容 · 不可商用"
+                         : "Pure HID Mapper · Zero Voice Storage · Non-Commercial")
                         .font(.system(size: 11))
                         .foregroundColor(palette.textSecondary)
                 }
@@ -719,8 +734,8 @@ struct ZuneDropdownSelect<Option: Identifiable & Equatable>: View {
                             Spacer()
                         }
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .frame(minWidth: 250, alignment: .leading)
+                        .padding(.vertical, 5)
+                        .frame(minWidth: 230, alignment: .leading)
                         .background(active ? palette.bgInput : Color.clear)
                     }
                     .buttonStyle(.plain)
@@ -732,7 +747,7 @@ struct ZuneDropdownSelect<Option: Identifiable & Equatable>: View {
     }
 }
 
-// MARK: - Individual Gesture Mapping Card
+// MARK: - Individual Gesture Mapping Card (Split: Dropdown 1 = Agent/App, Dropdown 2 = Feature Action)
 
 struct ZuneGestureCard: View {
     let gesture: GestureKind
@@ -744,6 +759,10 @@ struct ZuneGestureCard: View {
     let isRecordingShortcut: Bool
     let onToggleRecord: () -> Void
     let onTest: () -> Void
+
+    private var needsExtraRow: Bool {
+        binding.target == .customApp || binding.action.needsShortcutRecorder || binding.action.needsURLField
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -758,31 +777,45 @@ struct ZuneGestureCard: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("\(gesture.indexTag()) // \(gesture.zuneCode())")
                             .font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .tracking(1.4)
+                            .tracking(1.3)
                             .foregroundColor(isPulsing ? ZunePalette.orange : ZunePalette.magenta)
 
                         Text(gesture.localizedTitle(lang))
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.system(size: 15, weight: .medium))
                             .foregroundColor(palette.textPrimary)
                     }
-                    .frame(width: 132, alignment: .leading)
+                    .frame(width: 126, alignment: .leading)
 
-                    // Category Selector
+                    // Dropdown 1: Target Agent / App
                     ZuneDropdownSelect(
-                        dropdownID: "\(gesture.rawValue)_cat",
+                        dropdownID: "\(gesture.rawValue)_target",
                         openDropdownID: $openDropdownID,
-                        currentTitle: binding.category.localizedTitle(lang),
-                        options: ActionCategory.allCases,
-                        selected: binding.category,
+                        currentTitle: binding.target.localizedTitle(lang),
+                        options: TargetAgentApp.allCases,
+                        selected: binding.target,
                         palette: palette,
                         optionTitle: { $0.localizedTitle(lang) },
-                        width: 152,
-                        onSelect: { binding.category = $0 }
+                        width: 162,
+                        onSelect: { newTarget in
+                            binding.target = newTarget
+                            if !newTarget.availableActions.contains(binding.action) {
+                                binding.action = newTarget.defaultAction
+                            }
+                        }
                     )
 
-                    // Inline Detail Control
-                    detailConfigurationView
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // Dropdown 2: Feature Action for selected Agent / App
+                    ZuneDropdownSelect(
+                        dropdownID: "\(gesture.rawValue)_action",
+                        openDropdownID: $openDropdownID,
+                        currentTitle: binding.action.localizedTitle(lang),
+                        options: binding.target.availableActions,
+                        selected: binding.action,
+                        palette: palette,
+                        optionTitle: { $0.localizedTitle(lang) },
+                        width: nil,
+                        onSelect: { binding.action = $0 }
+                    )
 
                     // Test Draft Action Button
                     Button(action: onTest) {
@@ -790,114 +823,84 @@ struct ZuneGestureCard: View {
                             .font(.system(size: 10, weight: .bold))
                             .tracking(0.8)
                             .foregroundColor(isPulsing ? .white : palette.textPrimary)
-                            .padding(.horizontal, 10)
+                            .frame(width: 64)
                             .padding(.vertical, 7)
                             .background(isPulsing ? AnyShapeStyle(ZunePalette.twistGradient) : AnyShapeStyle(palette.bgInput))
                             .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                 }
+
+                // Optional inline secondary row for Custom App picker / Shortcut Recorder / URL Field
+                if needsExtraRow {
+                    HStack(spacing: 10) {
+                        Spacer().frame(width: 126)
+
+                        if binding.target == .customApp {
+                            HStack(spacing: 8) {
+                                Image(nsImage: NSWorkspace.shared.icon(forFile: binding.customAppPath))
+                                    .resizable()
+                                    .frame(width: 18, height: 18)
+                                Text(binding.customAppName.isEmpty ? "App" : binding.customAppName)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(palette.textPrimary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                Button {
+                                    pickApplication()
+                                } label: {
+                                    Text(lang == .zh ? "选择 .app..." : "CHOOSE .APP...")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundColor(ZunePalette.magenta)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(palette.bgCard)
+                                        .overlay(Rectangle().stroke(ZunePalette.magenta.opacity(0.45), lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(palette.bgInput)
+                            .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
+                        }
+
+                        if binding.action.needsShortcutRecorder {
+                            ShortcutRecorderButton(
+                                shortcut: binding.shortcut,
+                                isRecording: isRecordingShortcut,
+                                lang: lang,
+                                palette: palette,
+                                onToggle: onToggleRecord
+                            )
+                        }
+
+                        if binding.action.needsURLField {
+                            TextField(
+                                lang == .zh ? "输入 URL 或 shortcuts://run-shortcut?name=..." : "https:// or shortcuts://...",
+                                text: $binding.urlString
+                            )
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(palette.textPrimary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(palette.bgInput)
+                            .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
+                        }
+                    }
+                }
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
         }
-        .frame(height: 82)
+        .frame(minHeight: needsExtraRow ? 98 : 76)
         .background(isPulsing ? palette.bgCardActive : palette.bgCard)
         .overlay(
             Rectangle()
                 .stroke(isPulsing ? ZunePalette.magenta.opacity(0.75) : palette.border, lineWidth: 1)
         )
         .animation(.easeOut(duration: 0.15), value: isPulsing)
-    }
-
-    @ViewBuilder
-    private var detailConfigurationView: some View {
-        switch binding.category {
-        case .media:
-            ZuneDropdownSelect(
-                dropdownID: "\(gesture.rawValue)_media",
-                openDropdownID: $openDropdownID,
-                currentTitle: binding.mediaKind.localizedTitle(lang),
-                options: MediaActionKind.allCases,
-                selected: binding.mediaKind,
-                palette: palette,
-                optionTitle: { $0.localizedTitle(lang) },
-                width: nil,
-                onSelect: { binding.mediaKind = $0 }
-            )
-
-        case .aiPreset:
-            ZuneDropdownSelect(
-                dropdownID: "\(gesture.rawValue)_ai",
-                openDropdownID: $openDropdownID,
-                currentTitle: binding.aiPreset.localizedTitle(lang),
-                options: AIPresetKind.allCases,
-                selected: binding.aiPreset,
-                palette: palette,
-                optionTitle: { $0.localizedTitle(lang) },
-                width: nil,
-                onSelect: { binding.aiPreset = $0 }
-            )
-
-        case .launchApp:
-            HStack(spacing: 8) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: binding.appPath))
-                    .resizable()
-                    .frame(width: 20, height: 20)
-
-                Text(binding.appName.isEmpty ? "App" : binding.appName)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(palette.textPrimary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 4)
-
-                Button {
-                    pickApplication()
-                } label: {
-                    Text(lang == .zh ? "选择程序..." : "CHOOSE...")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(ZunePalette.magenta)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(palette.bgCard)
-                        .overlay(Rectangle().stroke(ZunePalette.magenta.opacity(0.45), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(palette.bgInput)
-            .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
-
-        case .shortcut:
-            ShortcutRecorderButton(
-                shortcut: binding.shortcut,
-                isRecording: isRecordingShortcut,
-                lang: lang,
-                palette: palette,
-                onToggle: onToggleRecord
-            )
-
-        case .openURL:
-            TextField(
-                lang == .zh ? "输入 URL 或 shortcuts://..." : "https:// or shortcuts://...",
-                text: $binding.urlString
-            )
-            .textFieldStyle(.plain)
-            .font(.system(size: 11, design: .monospaced))
-            .foregroundColor(palette.textPrimary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(palette.bgInput)
-            .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
-
-        case .disabled:
-            Text(lang == .zh ? "此动作当前不触发任何操作" : "No action bound")
-                .font(.system(size: 11))
-                .foregroundColor(palette.textDim)
-                .padding(.leading, 4)
-        }
     }
 
     private func pickApplication() {
@@ -909,8 +912,8 @@ struct ZuneGestureCard: View {
         panel.canChooseFiles = true
         panel.allowedContentTypes = [.application]
         if panel.runModal() == .OK, let url = panel.url {
-            binding.appPath = url.path
-            binding.appName = FileManager.default.displayName(atPath: url.path)
+            binding.customAppPath = url.path
+            binding.customAppName = FileManager.default.displayName(atPath: url.path)
                 .replacingOccurrences(of: ".app", with: "")
         }
     }
@@ -935,19 +938,19 @@ struct ShortcutRecorderButton: View {
                 Text(isRecording
                      ? (lang == .zh ? "请按下组合键 (Esc 取消)..." : "PRESS SHORTCUT (ESC CANCEL)...")
                      : shortcut.displayString)
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundColor(palette.textPrimary)
                     .lineLimit(1)
 
                 Spacer()
 
-                Text(isRecording ? "REC" : (lang == .zh ? "录制" : "RECORD"))
+                Text(isRecording ? "REC" : (lang == .zh ? "录制快捷键" : "RECORD"))
                     .font(.system(size: 9, weight: .bold))
                     .tracking(0.8)
                     .foregroundColor(isRecording ? ZunePalette.magenta : palette.textSecondary)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
             .background(isRecording ? ZunePalette.magenta.opacity(0.18) : palette.bgInput)
             .overlay(
                 Rectangle()

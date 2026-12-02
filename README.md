@@ -9,7 +9,8 @@
 
 <p>
   <img src="https://img.shields.io/badge/macOS-13.0%2B%20Universal-EC008C?style=flat-square" alt="macOS 13+ Universal"/>
-  <img src="https://img.shields.io/badge/UI-Microsoft%20Zune%20Dark%20%26%20Light-F26522?style=flat-square" alt="Zune Dark & Light"/>
+  <img src="https://img.shields.io/badge/Protocol-MCP%20Ready-F26522?style=flat-square" alt="MCP Ready"/>
+  <img src="https://img.shields.io/badge/UI-Microsoft%20Zune%20Dark%20%26%20Light-1B1B1F?style=flat-square" alt="Zune Dark & Light"/>
   <img src="https://img.shields.io/badge/Privacy-Zero%20Mic%20%7C%20Zero%20Voice%20Storage-111113?style=flat-square" alt="Zero Voice Storage"/>
   <img src="https://img.shields.io/badge/License-Non--Commercial%20Only-E31C79?style=flat-square" alt="Non-Commercial Only"/>
 </p>
@@ -18,6 +19,8 @@
   <a href="https://github.com/heliospanda-design/PopPhone/releases/latest"><strong>⬇️ Download Latest Release / 下载最新版本</strong></a>
   &nbsp;·&nbsp;
   <a href="#-ui-gallery--界面预览">UI Gallery / 界面预览</a>
+  &nbsp;·&nbsp;
+  <a href="#-mcp-agent-integration--mcp-协议接入">MCP Protocol / MCP 接入</a>
   &nbsp;·&nbsp;
   <a href="#-platform-support--平台支持矩阵">Platform Matrix / 多平台支持</a>
   &nbsp;·&nbsp;
@@ -77,11 +80,29 @@ Inspired by the iconic **Microsoft Zune HD / Zune Desktop** industrial language 
 
 - **Per-Device HID Isolation (设备级精准隔离，不干扰键盘)**  
   Remaps **only** the Native Union POP Phone (`VID 0x2D1D : PID 0x000F`) at the USB HID layer. Your MacBook built-in keyboard and external keyboards remain 100% untouched.
-- **Three Distinct ChatGPT Voice Modes (ChatGPT 语音交互三模式细分)**  
-  - **ChatGPT：当前对话语音输入 (`⌘⇧D`)** — Dictate directly into the composer of your active chat.
-  - **ChatGPT：在当前对话唤起语音聊天 (`⌃⇧V`)** — Start or hang up live two-way Realtime Voice inside your current thread.
-  - **ChatGPT：唤起新的语音聊天 (`⌘N + ⌃⇧V`)** — Open a fresh conversation and immediately enter Realtime Voice.
-  - *(Plus `⌥V` Notch Overlay Voice, Typeless Hands-Free Dictation, Doubao, Claude, Apple Siri, Media Play/Pause/Next/Prev/Mute, Launch Any `.app`, Custom Shortcut Recorder, and URL / Apple Shortcuts)*
+- **Two-Column Agent & Feature Picker (主页面「Agent 应用」与「功能」双选项解耦)**  
+  Choose any target in Column 1 (**ChatGPT**, **Typeless**, **Claude**, **Doubao / 豆包**, **Gemini**, **Kimi**, **Antigravity**, **Cursor**, **Apple Siri**, **Media Control**, **Custom `.app`**, or **System Shortcut / URL**), then pick that Agent's dedicated action in Column 2 (e.g., ChatGPT's 3 distinct voice modes `⌘⇧D` / `⌃⇧V` / `⌘N+⌃⇧V`, Cursor `⌘I` / `⌘L`, Claude `⌘N`, etc.).
+- **Built-in MCP Server (`mcp/popphone_mcp.py`)**  
+  Let Claude Desktop, Cursor, Antigravity, Codex/ChatGPT, or any MCP-compatible Agent read and update your POP Phone mappings via natural language with instant hot-reload in `PopPhone.app`.
+
+---
+
+## 🔌 MCP Agent Integration / MCP 协议接入
+
+`PopPhone` ships with a zero-dependency **Model Context Protocol (MCP)** server ([`mcp/popphone_mcp.py`](mcp/popphone_mcp.py), pure Python 3 stdlib, `stdio` JSON-RPC 2.0). Add it to **Claude Desktop**, **Cursor**, **Antigravity**, or **Codex/ChatGPT**:
+
+```json
+{
+  "mcpServers": {
+    "popphone": {
+      "command": "python3",
+      "args": ["/path/to/PopPhone/mcp/popphone_mcp.py"]
+    }
+  }
+}
+```
+
+Available MCP tools: `popphone_get_config`, `popphone_list_targets_and_actions`, `popphone_set_gesture`, `popphone_apply_preset`, `popphone_set_preferences`, `popphone_trigger_test`. See [`mcp/README.md`](mcp/README.md) for details.
 - **Explicit Save & Revert (显式「保存设置」确认机制)**  
   All edits stay in draft mode so you can preview each row with **`TEST ▶`** before committing with **保存设置 / SAVE SETTINGS** (or click **还原 / REVERT** to cancel).
 - **Out-of-the-Box Music Defaults (开箱即用默认配置)**  

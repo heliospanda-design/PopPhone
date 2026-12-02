@@ -60,115 +60,213 @@ enum GestureKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Action Categories
+// MARK: - Dropdown 1: Target Agent / Application
 
-enum ActionCategory: String, Codable, CaseIterable, Identifiable {
-    case media = "media"
-    case launchApp = "launch_app"
-    case aiPreset = "ai_preset"
-    case shortcut = "shortcut"
-    case openURL = "open_url"
-    case disabled = "disabled"
-
-    var id: String { rawValue }
-
-    func localizedTitle(_ lang: UILanguage) -> String {
-        switch (self, lang) {
-        case (.media, .zh):      return "音乐与媒体控制"
-        case (.media, .en):      return "Media Control"
-        case (.launchApp, .zh):  return "唤起指定程序"
-        case (.launchApp, .en):  return "Launch App"
-        case (.aiPreset, .zh):   return "AI 快捷预设"
-        case (.aiPreset, .en):   return "AI Quick Preset"
-        case (.shortcut, .zh):   return "模拟键盘快捷键"
-        case (.shortcut, .en):   return "Keyboard Shortcut"
-        case (.openURL, .zh):    return "打开链接 / 快捷指令"
-        case (.openURL, .en):    return "URL / Apple Shortcut"
-        case (.disabled, .zh):   return "不执行操作"
-        case (.disabled, .en):   return "Disabled"
-        }
-    }
-}
-
-enum MediaActionKind: String, Codable, CaseIterable, Identifiable {
-    case playPause = "play_pause"
-    case nextTrack = "next_track"
-    case prevTrack = "prev_track"
-    case mute = "mute"
+enum TargetAgentApp: String, Codable, CaseIterable, Identifiable {
+    case media       = "media"
+    case chatgpt     = "chatgpt"
+    case typeless    = "typeless"
+    case claude      = "claude"
+    case doubao      = "doubao"
+    case gemini      = "gemini"
+    case kimi        = "kimi"
+    case antigravity = "antigravity"
+    case cursor      = "cursor"
+    case siri        = "siri"
+    case customApp   = "custom_app"
+    case system      = "system"
+    case disabled    = "disabled"
 
     var id: String { rawValue }
 
     func localizedTitle(_ lang: UILanguage) -> String {
         switch (self, lang) {
-        case (.playPause, .zh): return "播放 / 暂停 (Play / Pause)"
-        case (.playPause, .en): return "Play / Pause"
-        case (.nextTrack, .zh): return "下一首 (Next Track)"
-        case (.nextTrack, .en): return "Next Track"
-        case (.prevTrack, .zh): return "上一首 (Previous Track)"
-        case (.prevTrack, .en): return "Previous Track"
-        case (.mute, .zh):      return "系统静音 (Mute)"
-        case (.mute, .en):      return "System Mute"
+        case (.media, .zh):       return "音乐与媒体"
+        case (.media, .en):       return "Media Control"
+        case (.chatgpt, _):       return "ChatGPT"
+        case (.typeless, _):      return "Typeless"
+        case (.claude, _):        return "Claude"
+        case (.doubao, .zh):      return "豆包 (Doubao)"
+        case (.doubao, .en):      return "Doubao"
+        case (.gemini, _):        return "Gemini"
+        case (.kimi, _):          return "Kimi"
+        case (.antigravity, _):   return "Antigravity"
+        case (.cursor, _):        return "Cursor"
+        case (.siri, _):          return "Apple Siri"
+        case (.customApp, .zh):   return "自定义应用 (.app)"
+        case (.customApp, .en):   return "Custom App (.app)"
+        case (.system, .zh):      return "系统快捷键 / URL"
+        case (.system, .en):      return "Shortcut / URL"
+        case (.disabled, .zh):    return "关闭"
+        case (.disabled, .en):    return "Disabled"
         }
     }
 
-    var nxKeyType: Int32 {
+    var defaultAppPath: String? {
         switch self {
-        case .playPause: return 16 // NX_KEYTYPE_PLAY
-        case .nextTrack: return 17 // NX_KEYTYPE_NEXT
-        case .prevTrack: return 18 // NX_KEYTYPE_PREVIOUS
-        case .mute:      return 7  // NX_KEYTYPE_MUTE
+        case .chatgpt:     return "/Applications/ChatGPT.app"
+        case .typeless:    return "/Applications/Typeless.app"
+        case .claude:      return "/Applications/Claude.app"
+        case .doubao:      return "/Applications/Doubao.app"
+        case .gemini:      return "/Applications/Gemini.app"
+        case .kimi:        return "/Applications/Kimi.app"
+        case .antigravity: return "/Applications/Antigravity.app"
+        case .cursor:      return "/Applications/Cursor.app"
+        case .siri:        return "/System/Applications/Siri.app"
+        default:           return nil
         }
+    }
+
+    var defaultBundleIDs: [String] {
+        switch self {
+        case .chatgpt:     return ["com.openai.codex", "com.openai.chat"]
+        case .typeless:    return ["now.typeless.desktop"]
+        case .claude:      return ["com.anthropic.claudefordesktop"]
+        case .doubao:      return ["com.bot.neotix.doubao"]
+        case .gemini:      return ["com.google.GeminiMacOS"]
+        case .kimi:        return ["com.moonshot.kimi", "ai.kimi.desktop"]
+        case .antigravity: return ["com.google.antigravity", "com.google.Antigravity"]
+        case .cursor:      return ["com.todesktop.230313mzl4w4u92"]
+        default:           return []
+        }
+    }
+
+    /// Valid feature actions available in Dropdown 2 for this Agent / App
+    var availableActions: [TargetFeatureAction] {
+        switch self {
+        case .media:
+            return [.mediaPlayPause, .mediaNext, .mediaPrev, .mediaMute]
+        case .chatgpt:
+            return [.chatgptVoiceCurrent, .chatgptDictationCurrent, .chatgptVoiceNew, .chatgptVoiceNotch, .launchFocus, .launchAndShortcut]
+        case .typeless:
+            return [.typelessDictation, .typelessAsk, .launchFocus]
+        case .claude:
+            return [.launchFocus, .newChat, .quickBarOptionSpace, .launchAndShortcut]
+        case .doubao:
+            return [.quickBarOptionSpace, .launchFocus, .newChat, .launchAndShortcut]
+        case .gemini, .kimi, .antigravity:
+            return [.launchFocus, .newChat, .launchAndShortcut]
+        case .cursor:
+            return [.launchFocus, .cursorAgentComposer, .cursorChat, .launchAndShortcut]
+        case .siri:
+            return [.invokeSiri]
+        case .customApp:
+            return [.launchFocus, .launchToggleHide, .launchAndShortcut]
+        case .system:
+            return [.globalShortcut, .openURL]
+        case .disabled:
+            return [.none]
+        }
+    }
+
+    var defaultAction: TargetFeatureAction {
+        availableActions.first ?? .none
     }
 }
 
-enum AIPresetKind: String, Codable, CaseIterable, Identifiable {
-    // Three distinct ChatGPT actions requested by user:
-    case chatgptDictationCurrent = "chatgpt_dictation_current" // 1. 当前对话的语音输入 (⌘⇧D)
-    case chatgptVoiceCurrent     = "chatgpt_voice_current"     // 2. 在当前对话唤起语音聊天 (⌃⇧V)
-    case chatgptVoiceNew         = "chatgpt_voice_new"         // 3. 唤起新的语音聊天 (⌘N -> ⌃⇧V)
-    case chatgptVoiceNotch       = "chatgpt_voice_notch"       // 刘海悬浮窗语音 (⌥V)
-    case typelessDictation       = "typeless_dictation"        // Typeless 免提语音听写
-    case typelessAsk             = "typeless_ask"              // Typeless Ask Anything
-    case doubaoVoice             = "doubao_voice"              // 豆包快捷唤醒
-    case claudeQuick             = "claude_quick"              // Claude 唤起
-    case appleSiri               = "apple_siri"                // Apple Siri
+// MARK: - Dropdown 2: Feature Action for the Selected Agent / App
+
+enum TargetFeatureAction: String, Codable, CaseIterable, Identifiable {
+    // Media
+    case mediaPlayPause          = "media_play_pause"
+    case mediaNext               = "media_next"
+    case mediaPrev               = "media_prev"
+    case mediaMute               = "media_mute"
+
+    // ChatGPT
+    case chatgptDictationCurrent = "chatgpt_dictation_current" // ⌘⇧D
+    case chatgptVoiceCurrent     = "chatgpt_voice_current"     // ⌃⇧V
+    case chatgptVoiceNew         = "chatgpt_voice_new"         // ⌘N + ⌃⇧V
+    case chatgptVoiceNotch       = "chatgpt_voice_notch"       // ⌥V
+
+    // Typeless
+    case typelessDictation       = "typeless_dictation"
+    case typelessAsk             = "typeless_ask"
+
+    // Generic Agent / App Actions
+    case launchFocus             = "launch_focus"
+    case launchToggleHide        = "launch_toggle_hide"
+    case newChat                 = "new_chat"                  // Activate + ⌘N
+    case quickBarOptionSpace     = "quick_bar_option_space"    // ⌥Space
+    case cursorAgentComposer     = "cursor_agent_composer"     // Activate Cursor + ⌘I
+    case cursorChat              = "cursor_chat"               // Activate Cursor + ⌘L
+    case launchAndShortcut       = "launch_and_shortcut"       // Activate App + Custom Shortcut
+
+    // Siri & System
+    case invokeSiri              = "invoke_siri"
+    case globalShortcut          = "global_shortcut"
+    case openURL                 = "open_url"
+    case none                    = "none"
 
     var id: String { rawValue }
 
-    // Backward-compatible decoding for v1.0.0 "chatgpt_voice_window"
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let raw = try container.decode(String.self)
-        if raw == "chatgpt_voice_window" {
-            self = .chatgptVoiceCurrent
-        } else if let valid = AIPresetKind(rawValue: raw) {
-            self = valid
-        } else {
-            self = .chatgptVoiceCurrent
+    func localizedTitle(_ lang: UILanguage) -> String {
+        switch (self, lang) {
+        case (.mediaPlayPause, .zh):          return "播放 / 暂停 (Play / Pause)"
+        case (.mediaPlayPause, .en):          return "Play / Pause"
+        case (.mediaNext, .zh):               return "下一首 (Next Track)"
+        case (.mediaNext, .en):               return "Next Track"
+        case (.mediaPrev, .zh):               return "上一首 (Previous Track)"
+        case (.mediaPrev, .en):               return "Previous Track"
+        case (.mediaMute, .zh):               return "系统静音 (Mute)"
+        case (.mediaMute, .en):               return "System Mute"
+
+        case (.chatgptDictationCurrent, .zh): return "当前对话语音输入 (⌘⇧D)"
+        case (.chatgptDictationCurrent, .en): return "Dictate in Current Chat (⌘⇧D)"
+        case (.chatgptVoiceCurrent, .zh):     return "当前对话语音聊天 (⌃⇧V)"
+        case (.chatgptVoiceCurrent, .en):     return "Voice Chat in Current Chat (⌃⇧V)"
+        case (.chatgptVoiceNew, .zh):         return "唤起新的语音聊天 (⌘N + ⌃⇧V)"
+        case (.chatgptVoiceNew, .en):         return "Start New Voice Chat (⌘N + ⌃⇧V)"
+        case (.chatgptVoiceNotch, .zh):       return "顶部刘海悬浮语音 (⌥V)"
+        case (.chatgptVoiceNotch, .en):       return "Notch Overlay Voice (⌥V)"
+
+        case (.typelessDictation, .zh):       return "免提语音听写 (开始 / 完成)"
+        case (.typelessDictation, .en):       return "Hands-Free Dictation (Toggle)"
+        case (.typelessAsk, .zh):             return "随便问 Ask Anything"
+        case (.typelessAsk, .en):             return "Ask Anything"
+
+        case (.launchFocus, .zh):             return "打开 / 聚焦应用窗口"
+        case (.launchFocus, .en):             return "Launch / Focus Window"
+        case (.launchToggleHide, .zh):        return "唤起 / 再次按下隐藏"
+        case (.launchToggleHide, .en):        return "Launch / Toggle Hide"
+        case (.newChat, .zh):                 return "聚焦并新建对话 (⌘N)"
+        case (.newChat, .en):                 return "Focus & New Chat (⌘N)"
+        case (.quickBarOptionSpace, .zh):     return "全局快捷唤起 (⌥Space)"
+        case (.quickBarOptionSpace, .en):     return "Quick Floating Bar (⌥Space)"
+        case (.cursorAgentComposer, .zh):     return "打开 Agent 面板 (⌘I)"
+        case (.cursorAgentComposer, .en):     return "Open Agent Panel (⌘I)"
+        case (.cursorChat, .zh):              return "打开 AI 对话栏 (⌘L)"
+        case (.cursorChat, .en):              return "Open AI Chat (⌘L)"
+        case (.launchAndShortcut, .zh):       return "聚焦并发送自定义快捷键..."
+        case (.launchAndShortcut, .en):       return "Focus & Send Custom Shortcut..."
+
+        case (.invokeSiri, .zh):              return "唤醒 Siri / Apple Intelligence"
+        case (.invokeSiri, .en):              return "Wake Siri / Apple Intelligence"
+        case (.globalShortcut, .zh):          return "模拟全局快捷键..."
+        case (.globalShortcut, .en):          return "Send Global Shortcut..."
+        case (.openURL, .zh):                 return "打开 URL / Apple 快捷指令..."
+        case (.openURL, .en):                 return "Open URL / Apple Shortcut..."
+        case (.none, .zh):                    return "不执行操作"
+        case (.none, .en):                    return "No Action"
         }
     }
 
-    func localizedTitle(_ lang: UILanguage) -> String {
-        switch (self, lang) {
-        case (.chatgptDictationCurrent, .zh): return "ChatGPT：当前对话语音输入 (⌘⇧D)"
-        case (.chatgptDictationCurrent, .en): return "ChatGPT: Dictate in Current Chat (⌘⇧D)"
-        case (.chatgptVoiceCurrent, .zh):     return "ChatGPT：在当前对话唤起语音聊天 (⌃⇧V)"
-        case (.chatgptVoiceCurrent, .en):     return "ChatGPT: Voice Chat in Current Chat (⌃⇧V)"
-        case (.chatgptVoiceNew, .zh):         return "ChatGPT：唤起新的语音聊天 (⌘N + ⌃⇧V)"
-        case (.chatgptVoiceNew, .en):         return "ChatGPT: Start New Voice Chat (⌘N + ⌃⇧V)"
-        case (.chatgptVoiceNotch, .zh):       return "ChatGPT：顶部刘海悬浮语音 (⌥V)"
-        case (.chatgptVoiceNotch, .en):       return "ChatGPT: Notch Overlay Voice (⌥V)"
-        case (.typelessDictation, .zh):       return "Typeless：免提语音输入 (开始/完成)"
-        case (.typelessDictation, .en):       return "Typeless: Hands-Free Dictation"
-        case (.typelessAsk, .zh):             return "Typeless：随便问 (Ask Anything)"
-        case (.typelessAsk, .en):             return "Typeless: Ask Anything"
-        case (.doubaoVoice, .zh):             return "豆包桌面端唤醒 (⌥Space)"
-        case (.doubaoVoice, .en):             return "Doubao Desktop Quick Bar (⌥Space)"
-        case (.claudeQuick, .zh):             return "Claude 桌面端唤起"
-        case (.claudeQuick, .en):             return "Claude Desktop Launch"
-        case (.appleSiri, .zh):               return "Apple Siri / Apple Intelligence"
-        case (.appleSiri, .en):               return "Apple Siri / Apple Intelligence"
+    var nxKeyType: Int32? {
+        switch self {
+        case .mediaPlayPause: return 16
+        case .mediaNext:      return 17
+        case .mediaPrev:      return 18
+        case .mediaMute:      return 7
+        default:              return nil
         }
+    }
+
+    var needsShortcutRecorder: Bool {
+        self == .globalShortcut || self == .launchAndShortcut
+    }
+
+    var needsURLField: Bool {
+        self == .openURL
     }
 }
 
@@ -179,36 +277,31 @@ struct RecordedShortcut: Codable, Equatable {
 }
 
 struct ButtonActionBinding: Codable, Equatable {
-    var category: ActionCategory = .media
-    var mediaKind: MediaActionKind = .playPause
-    var aiPreset: AIPresetKind = .chatgptVoiceCurrent
-    var appPath: String = "/System/Applications/Music.app"
-    var appName: String = "Music"
-    var toggleHideIfFrontmost: Bool = false
+    var target: TargetAgentApp = .media
+    var action: TargetFeatureAction = .mediaPlayPause
+    var customAppPath: String = "/System/Applications/Music.app"
+    var customAppName: String = "Music"
     var shortcut: RecordedShortcut = RecordedShortcut()
     var urlString: String = "shortcuts://run-shortcut?name="
 
     func summaryText(_ lang: UILanguage) -> String {
-        switch category {
-        case .media:
-            return mediaKind.localizedTitle(lang)
-        case .launchApp:
-            let prefix = lang == .zh ? "唤起应用：" : "App: "
-            return prefix + (appName.isEmpty ? URL(fileURLWithPath: appPath).deletingPathExtension().lastPathComponent : appName)
-        case .aiPreset:
-            return aiPreset.localizedTitle(lang)
-        case .shortcut:
-            let prefix = lang == .zh ? "快捷键：" : "Shortcut: "
-            return prefix + shortcut.displayString
-        case .openURL:
-            return urlString.isEmpty ? "URL" : urlString
-        case .disabled:
+        if target == .disabled || action == .none {
             return lang == .zh ? "已关闭" : "Disabled"
         }
+        let targetName = target == .customApp
+            ? (customAppName.isEmpty ? URL(fileURLWithPath: customAppPath).deletingPathExtension().lastPathComponent : customAppName)
+            : target.localizedTitle(lang)
+        if action.needsShortcutRecorder {
+            return "\(targetName) · \(shortcut.displayString)"
+        }
+        if action.needsURLField {
+            return urlString.isEmpty ? "URL" : urlString
+        }
+        return "\(targetName) · \(action.localizedTitle(lang))"
     }
 }
 
-// MARK: - Functional Mapping Settings (Explicitly Saved via Save Button)
+// MARK: - Functional Mapping Settings (Explicitly Saved via Save Button or MCP)
 
 struct MappingSettings: Codable, Equatable {
     var vendorID: Int = 0x2D1D     // 11549 (Native Union)
@@ -220,22 +313,23 @@ struct MappingSettings: Codable, Equatable {
 
     // Out-of-the-box default: classic music playback + Siri
     var singlePress: ButtonActionBinding = ButtonActionBinding(
-        category: .media,
-        mediaKind: .playPause
+        target: .media,
+        action: .mediaPlayPause
     )
     var doublePress: ButtonActionBinding = ButtonActionBinding(
-        category: .media,
-        mediaKind: .nextTrack
+        target: .media,
+        action: .mediaNext
     )
     var longPress: ButtonActionBinding = ButtonActionBinding(
-        category: .aiPreset,
-        aiPreset: .appleSiri
+        target: .siri,
+        action: .invokeSiri
     )
 }
 
 // MARK: - Persisted File Wrapper (Only Key Mappings & UI Preferences, NEVER Audio/Text)
 
 struct PersistedAppState: Codable, Equatable {
+    var schemaVersion: Int = 2
     var language: UILanguage = .zh
     var theme: UIThemeMode = .dark
     var settings: MappingSettings = MappingSettings()

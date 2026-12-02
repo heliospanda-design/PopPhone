@@ -40,10 +40,13 @@ private func popPhoneCarbonHotKeyCallback(
 // MARK: - Handset Engine
 
 final class HandsetEngine: ObservableObject {
+    static let mcpConfigChangedNotification = Notification.Name("com.heliospanda.PopPhone.configChanged")
+    static let mcpTriggerGestureNotification = Notification.Name("com.heliospanda.PopPhone.triggerGesture")
+
     // UI appearance preferences (applied immediately for visual comfort)
     @Published var language: UILanguage {
         didSet {
-            if language != oldValue {
+            if language != oldValue && !isReloadingFromIPC {
                 persistToDisk()
                 onStateChanged?()
             }
@@ -52,7 +55,7 @@ final class HandsetEngine: ObservableObject {
 
     @Published var theme: UIThemeMode {
         didSet {
-            if theme != oldValue {
+            if theme != oldValue && !isReloadingFromIPC {
                 persistToDisk()
                 onThemeChanged?(theme)
                 onStateChanged?()
@@ -71,6 +74,7 @@ final class HandsetEngine: ObservableObject {
     @Published var activePulseGesture: GestureKind? = nil
     @Published var lastTriggeredLabel: String = ""
     @Published var saveConfirmationFlash: Bool = false
+    @Published var mcpCopiedFlash: Bool = false
 
     // Pure SwiftUI UI navigation state (avoids @State macro dependency for CLI builds)
     @Published var selectedTabRaw: String = "controls"
@@ -93,6 +97,7 @@ final class HandsetEngine: ObservableObject {
     private var eventHandlerRef: EventHandlerRef?
     private var permissionTimer: Timer?
     private var keyRecordMonitor: Any?
+    private var isReloadingFromIPC: Bool = false
 
     // Gesture state machine
     private var clickCount: Int = 0
@@ -102,7 +107,7 @@ final class HandsetEngine: ObservableObject {
     private var longPressConsumedForCurrentHold: Bool = false
     private var lastLongPressFiredAt: Date = .distantPast
 
-    // Ephemeral in-memory toggle for Typeless hands-free keystrokes (no audio access)
+    // Ephemeral in-memory toggle for Typeless hands-free keystrokes (zero audio access)
     private var typelessToggleState: Bool = false
     private var typelessToggleTimestamp: Date = .distantPast
 
@@ -131,40 +136,111 @@ final class HandsetEngine: ObservableObject {
         globalEngineInstance = self
     }
 
+    // MARK: - Config Loading & Schema v1 -> v2 Migration
+
     private static func loadPersistedState(from url: URL) -> PersistedAppState {
         guard let data = try? Data(contentsOf: url) else {
             return PersistedAppState()
         }
-        if let modern = try? JSONDecoder().decode(PersistedAppState.self, from: data) {
+        if let modern = try? JSONDecoder().decode(PersistedAppState.self, from: data),
+           modern.schemaVersion >= 2 {
             return modern
         }
-        // Migrate v1.0.0 flat config if present
-        struct LegacyConfig: Decodable {
+        // Migrate v1.1/v1.2 schema (category + aiPreset + mediaKind) -> v2 (target + action)
+        struct LegacyBinding: Decodable {
+            var category: String?
+            var mediaKind: String?
+            var aiPreset: String?
+            var appPath: String?
+            var appName: String?
+            var shortcut: RecordedShortcut?
+            var urlString: String?
+        }
+        struct LegacySettings: Decodable {
             var vendorID: Int?
             var productID: Int?
-            var language: UILanguage?
             var doubleClickMs: Int?
             var longPressMs: Int?
             var launchAtLogin: Bool?
             var startMinimized: Bool?
-            var singlePress: ButtonActionBinding?
-            var doublePress: ButtonActionBinding?
-            var longPress: ButtonActionBinding?
+            var singlePress: LegacyBinding?
+            var doublePress: LegacyBinding?
+            var longPress: LegacyBinding?
         }
-        if let legacy = try? JSONDecoder().decode(LegacyConfig.self, from: data) {
+        struct LegacyWrapper: Decodable {
+            var language: UILanguage?
+            var theme: UIThemeMode?
+            var settings: LegacySettings?
+        }
+        func convert(_ b: LegacyBinding?) -> ButtonActionBinding {
+            guard let b = b else { return ButtonActionBinding() }
+            var out = ButtonActionBinding()
+            if let sc = b.shortcut { out.shortcut = sc }
+            if let u = b.urlString { out.urlString = u }
+            if let p = b.appPath { out.customAppPath = p }
+            if let n = b.appName { out.customAppName = n }
+            switch b.category {
+            case "media":
+                out.target = .media
+                switch b.mediaKind {
+                case "next_track": out.action = .mediaNext
+                case "prev_track": out.action = .mediaPrev
+                case "mute":       out.action = .mediaMute
+                default:           out.action = .mediaPlayPause
+                }
+            case "ai_preset":
+                switch b.aiPreset {
+                case "chatgpt_dictation_current":
+                    out.target = .chatgpt; out.action = .chatgptDictationCurrent
+                case "chatgpt_voice_current", "chatgpt_voice_window":
+                    out.target = .chatgpt; out.action = .chatgptVoiceCurrent
+                case "chatgpt_voice_new":
+                    out.target = .chatgpt; out.action = .chatgptVoiceNew
+                case "chatgpt_voice_notch":
+                    out.target = .chatgpt; out.action = .chatgptVoiceNotch
+                case "typeless_dictation":
+                    out.target = .typeless; out.action = .typelessDictation
+                case "typeless_ask":
+                    out.target = .typeless; out.action = .typelessAsk
+                case "doubao_voice":
+                    out.target = .doubao; out.action = .quickBarOptionSpace
+                case "claude_quick":
+                    out.target = .claude; out.action = .launchFocus
+                case "apple_siri":
+                    out.target = .siri; out.action = .invokeSiri
+                default:
+                    out.target = .chatgpt; out.action = .chatgptVoiceCurrent
+                }
+            case "launch_app":
+                out.target = .customApp; out.action = .launchFocus
+            case "shortcut":
+                out.target = .system; out.action = .globalShortcut
+            case "open_url":
+                out.target = .system; out.action = .openURL
+            case "disabled":
+                out.target = .disabled; out.action = .none
+            default:
+                break
+            }
+            return out
+        }
+
+        if let wrap = try? JSONDecoder().decode(LegacyWrapper.self, from: data),
+           let ls = wrap.settings {
             var s = MappingSettings()
-            if let v = legacy.vendorID { s.vendorID = v }
-            if let p = legacy.productID { s.productID = p }
-            if let d = legacy.doubleClickMs { s.doubleClickMs = d }
-            if let l = legacy.longPressMs { s.longPressMs = l }
-            if let la = legacy.launchAtLogin { s.launchAtLogin = la }
-            if let sm = legacy.startMinimized { s.startMinimized = sm }
-            if let b1 = legacy.singlePress { s.singlePress = b1 }
-            if let b2 = legacy.doublePress { s.doublePress = b2 }
-            if let b3 = legacy.longPress { s.longPress = b3 }
+            if let v = ls.vendorID { s.vendorID = v }
+            if let p = ls.productID { s.productID = p }
+            if let d = ls.doubleClickMs { s.doubleClickMs = d }
+            if let l = ls.longPressMs { s.longPressMs = l }
+            if let la = ls.launchAtLogin { s.launchAtLogin = la }
+            if let sm = ls.startMinimized { s.startMinimized = sm }
+            s.singlePress = convert(ls.singlePress)
+            s.doublePress = convert(ls.doublePress)
+            s.longPress = convert(ls.longPress)
             return PersistedAppState(
-                language: legacy.language ?? .zh,
-                theme: .dark,
+                schemaVersion: 2,
+                language: wrap.language ?? .zh,
+                theme: wrap.theme ?? .dark,
                 settings: s
             )
         }
@@ -176,6 +252,7 @@ final class HandsetEngine: ObservableObject {
         registerCarbonHotKeys()
         restartHIDMonitor()
         applyHidutilRemap()
+        setupMCPDistributedObservers()
 
         if savedSettings.launchAtLogin {
             syncLaunchAgent(enabled: true)
@@ -197,6 +274,72 @@ final class HandsetEngine: ObservableObject {
 
     func stopAndRestoreDefaultMediaKeys() {
         clearHidutilRemap()
+    }
+
+    // MARK: - MCP Live IPC Observers (DistributedNotificationCenter)
+
+    private func setupMCPDistributedObservers() {
+        let dnc = DistributedNotificationCenter.default()
+        dnc.addObserver(
+            forName: Self.mcpConfigChangedNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.reloadFromDiskViaMCP()
+        }
+
+        dnc.addObserver(
+            forName: Self.mcpTriggerGestureNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let self = self else { return }
+            let raw = (note.object as? String) ?? (note.userInfo?["gesture"] as? String) ?? "single"
+            if let g = GestureKind(rawValue: raw) {
+                self.fireSavedGesture(g)
+            }
+        }
+    }
+
+    private func reloadFromDiskViaMCP() {
+        let reloaded = Self.loadPersistedState(from: configURL)
+        isReloadingFromIPC = true
+        let oldSettings = savedSettings
+        language = reloaded.language
+        theme = reloaded.theme
+        savedSettings = reloaded.settings
+        draftSettings = reloaded.settings
+        isReloadingFromIPC = false
+
+        onThemeChanged?(theme)
+        if savedSettings.vendorID != oldSettings.vendorID || savedSettings.productID != oldSettings.productID {
+            restartHIDMonitor()
+            applyHidutilRemap()
+        }
+        if savedSettings.launchAtLogin != oldSettings.launchAtLogin {
+            syncLaunchAgent(enabled: savedSettings.launchAtLogin)
+        }
+        lastTriggeredLabel = "MCP SYNCED"
+        onStateChanged?()
+    }
+
+    func copyMCPConfigSnippet() {
+        let snippet = """
+        {
+          "mcpServers": {
+            "popphone": {
+              "command": "python3",
+              "args": ["/path/to/PopPhone/mcp/popphone_mcp.py"]
+            }
+          }
+        }
+        """
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(snippet, forType: .string)
+        mcpCopiedFlash = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            self?.mcpCopiedFlash = false
+        }
     }
 
     // MARK: - Explicit Save & Revert Flow
@@ -232,6 +375,7 @@ final class HandsetEngine: ObservableObject {
 
     private func persistToDisk() {
         let state = PersistedAppState(
+            schemaVersion: 2,
             language: language,
             theme: theme,
             settings: savedSettings
@@ -263,26 +407,26 @@ final class HandsetEngine: ObservableObject {
         }
     }
 
-    // MARK: - Quick Presets (Loads into Draft; User Clicks Save to Confirm)
+    // MARK: - Quick Presets (Loads into Draft; Click Save to Apply)
 
     func applyPresetToDraft(_ presetID: String) {
         switch presetID {
         case "classic_audio":
-            draftSettings.singlePress = ButtonActionBinding(category: .media, mediaKind: .playPause)
-            draftSettings.doublePress = ButtonActionBinding(category: .media, mediaKind: .nextTrack)
-            draftSettings.longPress   = ButtonActionBinding(category: .aiPreset, aiPreset: .appleSiri)
+            draftSettings.singlePress = ButtonActionBinding(target: .media, action: .mediaPlayPause)
+            draftSettings.doublePress = ButtonActionBinding(target: .media, action: .mediaNext)
+            draftSettings.longPress   = ButtonActionBinding(target: .siri, action: .invokeSiri)
         case "chatgpt_typeless":
-            draftSettings.singlePress = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptVoiceCurrent)
-            draftSettings.doublePress = ButtonActionBinding(category: .aiPreset, aiPreset: .typelessDictation)
-            draftSettings.longPress   = ButtonActionBinding(category: .media, mediaKind: .playPause)
+            draftSettings.singlePress = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceCurrent)
+            draftSettings.doublePress = ButtonActionBinding(target: .typeless, action: .typelessDictation)
+            draftSettings.longPress   = ButtonActionBinding(target: .media, action: .mediaPlayPause)
         case "chatgpt_all_three":
-            draftSettings.singlePress = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptDictationCurrent)
-            draftSettings.doublePress = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptVoiceCurrent)
-            draftSettings.longPress   = ButtonActionBinding(category: .aiPreset, aiPreset: .chatgptVoiceNew)
-        case "doubao_siri":
-            draftSettings.singlePress = ButtonActionBinding(category: .aiPreset, aiPreset: .doubaoVoice)
-            draftSettings.doublePress = ButtonActionBinding(category: .aiPreset, aiPreset: .appleSiri)
-            draftSettings.longPress   = ButtonActionBinding(category: .media, mediaKind: .playPause)
+            draftSettings.singlePress = ButtonActionBinding(target: .chatgpt, action: .chatgptDictationCurrent)
+            draftSettings.doublePress = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceCurrent)
+            draftSettings.longPress   = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceNew)
+        case "multi_agent":
+            draftSettings.singlePress = ButtonActionBinding(target: .chatgpt, action: .chatgptVoiceCurrent)
+            draftSettings.doublePress = ButtonActionBinding(target: .claude, action: .newChat)
+            draftSettings.longPress   = ButtonActionBinding(target: .cursor, action: .cursorAgentComposer)
         default:
             break
         }
@@ -432,7 +576,7 @@ final class HandsetEngine: ObservableObject {
         longPressConsumedForCurrentHold = false
         pendingSingleWork?.cancel()
 
-        if savedSettings.longPress.category != .disabled {
+        if savedSettings.longPress.target != .disabled && savedSettings.longPress.action != .none {
             let holdSec = Double(max(280, min(1500, savedSettings.longPressMs))) / 1000.0
             let holdWork = DispatchWorkItem { [weak self] in
                 guard let self = self, self.isF18Down else { return }
@@ -461,7 +605,7 @@ final class HandsetEngine: ObservableObject {
 
         clickCount += 1
 
-        if savedSettings.doublePress.category == .disabled {
+        if savedSettings.doublePress.target == .disabled || savedSettings.doublePress.action == .none {
             clickCount = 0
             fireSavedGesture(.singlePress)
             return
@@ -491,7 +635,7 @@ final class HandsetEngine: ObservableObject {
         fireSavedGesture(.longPress)
     }
 
-    // MARK: - Gesture Dispatch
+    // MARK: - Gesture Execution
 
     func fireSavedGesture(_ gesture: GestureKind) {
         let binding: ButtonActionBinding
@@ -527,25 +671,138 @@ final class HandsetEngine: ObservableObject {
     }
 
     func executeBinding(_ binding: ButtonActionBinding) {
-        switch binding.category {
-        case .disabled:
+        guard binding.target != .disabled, binding.action != .none else { return }
+
+        // 1. Media Keys
+        if let nxKey = binding.action.nxKeyType {
+            postSystemMediaKey(nxKey)
             return
-        case .media:
-            postSystemMediaKey(binding.mediaKind.nxKeyType)
-        case .launchApp:
-            launchOrToggleApp(path: binding.appPath, toggleHide: binding.toggleHideIfFrontmost)
-        case .openURL:
+        }
+
+        // 2. Siri
+        if binding.action == .invokeSiri {
+            let siriURL = URL(fileURLWithPath: "/System/Applications/Siri.app")
+            NSWorkspace.shared.openApplication(at: siriURL, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+            return
+        }
+
+        // 3. System URL / Global Shortcut
+        if binding.action == .openURL {
             if let url = URL(string: binding.urlString.trimmingCharacters(in: .whitespacesAndNewlines)) {
                 NSWorkspace.shared.open(url)
             }
-        case .shortcut:
+            return
+        }
+        if binding.action == .globalShortcut {
             guard ensureAccessibilityOrPrompt() else { return }
             postKeyStroke(
                 virtualKey: CGKeyCode(binding.shortcut.keyCode),
                 flags: CGEventFlags(rawValue: binding.shortcut.modifierFlagsRaw)
             )
-        case .aiPreset:
-            executeAIPreset(binding.aiPreset)
+            return
+        }
+
+        // 4. Typeless
+        if binding.action == .typelessDictation {
+            guard ensureAccessibilityOrPrompt() else { return }
+            triggerTypeless(askAnything: false)
+            return
+        }
+        if binding.action == .typelessAsk {
+            guard ensureAccessibilityOrPrompt() else { return }
+            triggerTypeless(askAnything: true)
+            return
+        }
+
+        // 5. Resolve target app path & bundle IDs
+        let appPath = binding.target == .customApp
+            ? binding.customAppPath
+            : (binding.target.defaultAppPath ?? binding.customAppPath)
+        let bundleIDs = binding.target.defaultBundleIDs
+
+        switch binding.action {
+        case .launchFocus:
+            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false, then: nil)
+
+        case .launchToggleHide:
+            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: true, then: nil)
+
+        case .quickBarOptionSpace:
+            guard ensureAccessibilityOrPrompt() else { return }
+            let isRunning = findRunningApp(path: appPath, bundleIDs: bundleIDs) != nil
+            if !isRunning && FileManager.default.fileExists(atPath: appPath) {
+                activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
+                    self?.postKeyStroke(virtualKey: 0x31, flags: .maskAlternate)
+                }
+            } else {
+                postKeyStroke(virtualKey: 0x31, flags: .maskAlternate)
+            }
+
+        case .chatgptVoiceNotch:
+            guard ensureAccessibilityOrPrompt() else { return }
+            let isRunning = findRunningApp(path: appPath, bundleIDs: bundleIDs) != nil
+            if !isRunning && FileManager.default.fileExists(atPath: appPath) {
+                let cfg = NSWorkspace.OpenConfiguration()
+                cfg.activates = false
+                NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: appPath), configuration: cfg) { [weak self] _, _ in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) {
+                        self?.postKeyStroke(virtualKey: 0x09, flags: .maskAlternate)
+                    }
+                }
+            } else {
+                postKeyStroke(virtualKey: 0x09, flags: .maskAlternate)
+            }
+
+        case .chatgptDictationCurrent:
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
+                self?.postKeyStroke(virtualKey: 0x02, flags: [.maskCommand, .maskShift]) // ⌘⇧D
+            }
+
+        case .chatgptVoiceCurrent:
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
+                self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift]) // ⌃⇧V
+            }
+
+        case .chatgptVoiceNew:
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
+                self?.postKeyStroke(virtualKey: 0x2D, flags: .maskCommand) // ⌘N
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                    self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift]) // ⌃⇧V
+                }
+            }
+
+        case .newChat:
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
+                self?.postKeyStroke(virtualKey: 0x2D, flags: .maskCommand) // ⌘N
+            }
+
+        case .cursorAgentComposer:
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
+                self?.postKeyStroke(virtualKey: 0x22, flags: .maskCommand) // ⌘I
+            }
+
+        case .cursorChat:
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
+                self?.postKeyStroke(virtualKey: 0x25, flags: .maskCommand) // ⌘L
+            }
+
+        case .launchAndShortcut:
+            guard ensureAccessibilityOrPrompt() else { return }
+            activateApp(path: appPath, bundleIDs: bundleIDs, toggleHide: false) { [weak self] in
+                self?.postKeyStroke(
+                    virtualKey: CGKeyCode(binding.shortcut.keyCode),
+                    flags: CGEventFlags(rawValue: binding.shortcut.modifierFlagsRaw)
+                )
+            }
+
+        default:
+            break
         }
     }
 
@@ -555,7 +812,68 @@ final class HandsetEngine: ObservableObject {
         return ok
     }
 
-    // MARK: - Built-in Actions (Pure Shortcut / App Launch Dispatch)
+    // MARK: - Reliable App Activation & Focus Verification
+
+    private func findRunningApp(path: String, bundleIDs: [String]) -> NSRunningApplication? {
+        for bid in bundleIDs {
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: bid).first {
+                return app
+            }
+        }
+        let url = URL(fileURLWithPath: path)
+        if let bid = Bundle(url: url)?.bundleIdentifier,
+           let app = NSRunningApplication.runningApplications(withBundleIdentifier: bid).first {
+            return app
+        }
+        return nil
+    }
+
+    private func activateApp(path: String, bundleIDs: [String], toggleHide: Bool, then action: (() -> Void)?) {
+        let appURL = URL(fileURLWithPath: path)
+        if let running = findRunningApp(path: path, bundleIDs: bundleIDs) {
+            if toggleHide && running.isActive {
+                running.hide()
+                return
+            }
+            running.unhide()
+            running.activate(options: [.activateAllWindows])
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: appURL, configuration: cfg, completionHandler: nil)
+            guard let action = action else { return }
+            waitForAppFrontmost(pid: running.processIdentifier, attemptsLeft: 25) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                    action()
+                }
+            }
+        } else {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: appURL, configuration: cfg) { [weak self] app, _ in
+                guard let action = action, let pid = app?.processIdentifier else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                    app?.activate(options: [.activateAllWindows])
+                    self?.waitForAppFrontmost(pid: pid, attemptsLeft: 25) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                            action()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func waitForAppFrontmost(pid: pid_t, attemptsLeft: Int, completion: @escaping () -> Void) {
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid || attemptsLeft <= 0 {
+            completion()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+            self?.waitForAppFrontmost(pid: pid, attemptsLeft: attemptsLeft - 1, completion: completion)
+        }
+    }
+
+    // MARK: - Media & Typeless Helpers
 
     private func postSystemMediaKey(_ keyType: Int32) {
         func send(down: Bool) {
@@ -579,160 +897,8 @@ final class HandsetEngine: ObservableObject {
         send(down: false)
     }
 
-    private func launchOrToggleApp(path: String, toggleHide: Bool) {
-        let appURL = URL(fileURLWithPath: path)
-        if toggleHide,
-           let bundle = Bundle(url: appURL),
-           let bundleID = bundle.bundleIdentifier,
-           let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first,
-           running.isActive {
-            running.hide()
-            return
-        }
-        let cfg = NSWorkspace.OpenConfiguration()
-        cfg.activates = true
-        NSWorkspace.shared.openApplication(at: appURL, configuration: cfg, completionHandler: nil)
-    }
-
-    private func executeAIPreset(_ preset: AIPresetKind) {
-        switch preset {
-        case .appleSiri:
-            let siriURL = URL(fileURLWithPath: "/System/Applications/Siri.app")
-            NSWorkspace.shared.openApplication(at: siriURL, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
-
-        case .claudeQuick:
-            launchOrToggleApp(path: "/Applications/Claude.app", toggleHide: false)
-
-        case .doubaoVoice:
-            guard ensureAccessibilityOrPrompt() else { return }
-            let doubaoURL = URL(fileURLWithPath: "/Applications/Doubao.app")
-            let isRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.bot.neotix.doubao").isEmpty
-            if !isRunning && FileManager.default.fileExists(atPath: doubaoURL.path) {
-                let cfg = NSWorkspace.OpenConfiguration()
-                cfg.activates = true
-                NSWorkspace.shared.openApplication(at: doubaoURL, configuration: cfg) { [weak self] _, _ in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                        self?.postKeyStroke(virtualKey: 0x31, flags: .maskAlternate) // Option + Space
-                    }
-                }
-            } else {
-                postKeyStroke(virtualKey: 0x31, flags: .maskAlternate)
-            }
-
-        case .chatgptDictationCurrent:
-            // Option 1: 当前对话的语音输入 -> Activate ChatGPT.app + Cmd+Shift+D (composer.toggleDictation)
-            guard ensureAccessibilityOrPrompt() else { return }
-            activateChatGPTAndRun { [weak self] in
-                // kVK_ANSI_D = 0x02
-                self?.postKeyStroke(virtualKey: 0x02, flags: [.maskCommand, .maskShift])
-            }
-
-        case .chatgptVoiceCurrent:
-            // Option 2: 在当前对话唤起语音聊天 -> Activate ChatGPT.app + Ctrl+Shift+V (composer.startVoiceMode)
-            guard ensureAccessibilityOrPrompt() else { return }
-            activateChatGPTAndRun { [weak self] in
-                // kVK_ANSI_V = 0x09
-                self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift])
-            }
-
-        case .chatgptVoiceNew:
-            // Option 3: 唤起新的语音聊天 -> Activate ChatGPT.app + Cmd+N (New Chat) + Ctrl+Shift+V (Voice Mode)
-            guard ensureAccessibilityOrPrompt() else { return }
-            activateChatGPTAndRun { [weak self] in
-                // kVK_ANSI_N = 0x2D (New Chat)
-                self?.postKeyStroke(virtualKey: 0x2D, flags: .maskCommand)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                    // kVK_ANSI_V = 0x09 (Start Voice Chat)
-                    self?.postKeyStroke(virtualKey: 0x09, flags: [.maskControl, .maskShift])
-                }
-            }
-
-        case .chatgptVoiceNotch:
-            guard ensureAccessibilityOrPrompt() else { return }
-            let appURL = URL(fileURLWithPath: "/Applications/ChatGPT.app")
-            let isRunning = !findChatGPTRunningApps().isEmpty
-            if !isRunning && FileManager.default.fileExists(atPath: appURL.path) {
-                let cfg = NSWorkspace.OpenConfiguration()
-                cfg.activates = false
-                NSWorkspace.shared.openApplication(at: appURL, configuration: cfg) { [weak self] _, _ in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) {
-                        self?.postKeyStroke(virtualKey: 0x09, flags: .maskAlternate) // Option + V
-                    }
-                }
-            } else {
-                postKeyStroke(virtualKey: 0x09, flags: .maskAlternate)
-            }
-
-        case .typelessDictation:
-            guard ensureAccessibilityOrPrompt() else { return }
-            triggerTypeless(askAnything: false)
-
-        case .typelessAsk:
-            guard ensureAccessibilityOrPrompt() else { return }
-            triggerTypeless(askAnything: true)
-        }
-    }
-
-    private func activateChatGPTAndRun(_ action: @escaping () -> Void) {
-        let appURL = URL(fileURLWithPath: "/Applications/ChatGPT.app")
-        let existing = findChatGPTRunningApps().first
-
-        if let running = existing {
-            // Un-hide and forcefully bring ChatGPT to front across Spaces / displays
-            running.unhide()
-            running.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
-            // Also ask NSWorkspace to reopen main window in case user closed all windows
-            let cfg = NSWorkspace.OpenConfiguration()
-            cfg.activates = true
-            NSWorkspace.shared.openApplication(at: appURL, configuration: cfg, completionHandler: nil)
-            waitForAppFrontmost(pid: running.processIdentifier, attemptsLeft: 25) {
-                // Brief settle so Chromium renderer receives focus before shortcut arrives
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                    action()
-                }
-            }
-        } else {
-            let cfg = NSWorkspace.OpenConfiguration()
-            cfg.activates = true
-            NSWorkspace.shared.openApplication(at: appURL, configuration: cfg) { [weak self] app, _ in
-                guard let pid = app?.processIdentifier else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-                    app?.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
-                    self?.waitForAppFrontmost(pid: pid, attemptsLeft: 25) {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
-                            action()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func waitForAppFrontmost(pid: pid_t, attemptsLeft: Int, completion: @escaping () -> Void) {
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid || attemptsLeft <= 0 {
-            completion()
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
-            self?.waitForAppFrontmost(pid: pid, attemptsLeft: attemptsLeft - 1, completion: completion)
-        }
-    }
-
-    private func findChatGPTRunningApps() -> [NSRunningApplication] {
-        let codex = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
-        if !codex.isEmpty { return codex }
-        return NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.chat")
-    }
-
-    // MARK: - Typeless Shortcut Dispatch (Zero Audio Inspection)
-
     private func usesTypeless(in s: MappingSettings) -> Bool {
-        for b in [s.singlePress, s.doublePress, s.longPress] {
-            if b.category == .aiPreset && (b.aiPreset == .typelessDictation || b.aiPreset == .typelessAsk) {
-                return true
-            }
-        }
-        return false
+        [s.singlePress, s.doublePress, s.longPress].contains { $0.target == .typeless }
     }
 
     private func ensureTypelessRunningInBackground() {
@@ -794,9 +960,6 @@ final class HandsetEngine: ObservableObject {
             postKeyStroke(virtualKey: 0x31, flags: mod.downFlags)
             return
         }
-
-        // Pure key-sequence toggle (no audio device queries):
-        // Auto-expires toggle state after 60s so starting fresh is always reliable.
         let now = Date()
         if typelessToggleState && now.timeIntervalSince(typelessToggleTimestamp) < 60.0 {
             typelessToggleState = false
@@ -816,7 +979,6 @@ final class HandsetEngine: ObservableObject {
     private func postKeyStroke(virtualKey: CGKeyCode, flags: CGEventFlags) {
         guard let src = CGEventSource(stateID: .hidSystemState) else { return }
 
-        // Build ordered modifier key list so Electron/IME sees genuine flagsChanged transitions
         var modKeys: [(CGKeyCode, CGEventFlags)] = []
         if flags.contains(.maskControl)   { modKeys.append((0x3B, CGEventFlags(rawValue: CGEventFlags.maskControl.rawValue | 0x00000001))) }
         if flags.contains(.maskAlternate) { modKeys.append((0x3A, CGEventFlags(rawValue: CGEventFlags.maskAlternate.rawValue | 0x00000020))) }

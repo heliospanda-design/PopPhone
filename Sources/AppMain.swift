@@ -1,0 +1,189 @@
+import Cocoa
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    let engine = HandsetEngine()
+    private var statusItem: NSStatusItem!
+    private var deckWindow: NSWindow?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        engine.onStateChanged = { [weak self] in
+            DispatchQueue.main.async {
+                self?.rebuildStatusMenu()
+            }
+        }
+        engine.start()
+        setupStatusItem()
+
+        let launchedInBackground = CommandLine.arguments.contains("--background")
+        if launchedInBackground && engine.config.startMinimized {
+            NSApp.setActivationPolicy(.accessory)
+        } else {
+            showDeckWindow()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showDeckWindow()
+        return true
+    }
+
+    // MARK: - Compact Non-Fullscreen Zune Window
+
+    @objc func showDeckWindow() {
+        NSApp.setActivationPolicy(.regular)
+        if deckWindow == nil {
+            let contentView = ZuneDeckView(engine: engine)
+            let hosting = NSHostingController(rootView: contentView)
+
+            let win = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 690, height: 495),
+                styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
+            win.title = "PopPhone"
+            win.titleVisibility = .hidden
+            win.titlebarAppearsTransparent = true
+            win.isMovableByWindowBackground = true
+            win.backgroundColor = NSColor(calibratedRed: 0.067, green: 0.067, blue: 0.075, alpha: 1.0)
+            win.collectionBehavior = [.fullScreenNone]
+            win.isReleasedWhenClosed = false
+            win.delegate = self
+            win.contentViewController = hosting
+            win.center()
+            deckWindow = win
+        }
+
+        deckWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // Keep running quietly in the menu bar without cluttering Dock
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    // MARK: - Menu Bar Status Item
+
+    private func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        rebuildStatusMenu()
+    }
+
+    func rebuildStatusMenu() {
+        guard let statusItem = statusItem else { return }
+        if let btn = statusItem.button {
+            let sym = engine.isHandsetConnected ? "phone.fill" : "phone"
+            if let img = NSImage(systemSymbolName: sym, accessibilityDescription: "PopPhone") {
+                img.isTemplate = true
+                btn.image = img
+            } else {
+                btn.title = "📞"
+            }
+        }
+
+        let lang = engine.config.language
+        let menu = NSMenu()
+
+        let openItem = NSMenuItem(
+            title: lang == .zh ? "打开 PopPhone 控制面板..." : "Open PopPhone Deck...",
+            action: #selector(showDeckWindow),
+            keyEquivalent: "o"
+        )
+        openItem.target = self
+        menu.addItem(openItem)
+
+        menu.addItem(.separator())
+
+        let connText = engine.isHandsetConnected
+            ? (lang == .zh ? "📞 \(engine.detectedProductName)：已连接" : "📞 \(engine.detectedProductName): Online")
+            : (lang == .zh ? "📞 复古话筒：未连接" : "📞 Handset: Disconnected")
+        let connItem = NSMenuItem(title: connText, action: nil, keyEquivalent: "")
+        connItem.isEnabled = false
+        menu.addItem(connItem)
+
+        if !engine.isAccessibilityGranted {
+            let permItem = NSMenuItem(
+                title: lang == .zh ? "⚠️ 点击授权辅助功能权限" : "⚠️ Grant Accessibility Permission",
+                action: #selector(promptAccessibility),
+                keyEquivalent: ""
+            )
+            permItem.target = self
+            menu.addItem(permItem)
+        }
+
+        menu.addItem(.separator())
+
+        let s1 = NSMenuItem(
+            title: "\(lang == .zh ? "单击" : "Single") → \(engine.config.singlePress.summaryText(lang))",
+            action: #selector(testSingle),
+            keyEquivalent: ""
+        )
+        s1.target = self
+        menu.addItem(s1)
+
+        let s2 = NSMenuItem(
+            title: "\(lang == .zh ? "双击" : "Double") → \(engine.config.doublePress.summaryText(lang))",
+            action: #selector(testDouble),
+            keyEquivalent: ""
+        )
+        s2.target = self
+        menu.addItem(s2)
+
+        let s3 = NSMenuItem(
+            title: "\(lang == .zh ? "长按" : "Long") → \(engine.config.longPress.summaryText(lang))",
+            action: #selector(testLong),
+            keyEquivalent: ""
+        )
+        s3.target = self
+        menu.addItem(s3)
+
+        menu.addItem(.separator())
+
+        let restoreItem = NSMenuItem(
+            title: lang == .zh ? "恢复默认媒体键并退出" : "Restore Default Media Keys & Quit",
+            action: #selector(restoreAndQuit),
+            keyEquivalent: ""
+        )
+        restoreItem.target = self
+        menu.addItem(restoreItem)
+
+        let quitItem = NSMenuItem(
+            title: lang == .zh ? "退出 PopPhone" : "Quit PopPhone",
+            action: #selector(quitApp),
+            keyEquivalent: "q"
+        )
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        statusItem.menu = menu
+    }
+
+    @objc private func promptAccessibility() {
+        engine.requestAccessibilityPermission()
+    }
+
+    @objc private func testSingle() { engine.fireGesture(.singlePress) }
+    @objc private func testDouble() { engine.fireGesture(.doublePress) }
+    @objc private func testLong()   { engine.fireGesture(.longPress) }
+
+    @objc private func restoreAndQuit() {
+        engine.stopAndRestoreDefaultMediaKeys()
+        NSApp.terminate(nil)
+    }
+
+    @objc private func quitApp() {
+        NSApp.terminate(nil)
+    }
+}
+
+@main
+struct PopPhoneAppEntry {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.run()
+    }
+}

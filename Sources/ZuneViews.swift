@@ -400,6 +400,7 @@ struct ZuneDeckView: View {
                 palette: palette,
                 isPulsing: engine.activePulseGesture == .singlePress,
                 isRecordingShortcut: engine.recordingGesture == .singlePress,
+                chatterflyHint: chatterflyHint(for: engine.draftSettings.singlePress),
                 onToggleRecord: { engine.toggleRecordingShortcut(for: .singlePress) },
                 onTest: { engine.testDraftGesture(.singlePress) }
             )
@@ -412,6 +413,7 @@ struct ZuneDeckView: View {
                 palette: palette,
                 isPulsing: engine.activePulseGesture == .doublePress,
                 isRecordingShortcut: engine.recordingGesture == .doublePress,
+                chatterflyHint: chatterflyHint(for: engine.draftSettings.doublePress),
                 onToggleRecord: { engine.toggleRecordingShortcut(for: .doublePress) },
                 onTest: { engine.testDraftGesture(.doublePress) }
             )
@@ -424,9 +426,20 @@ struct ZuneDeckView: View {
                 palette: palette,
                 isPulsing: engine.activePulseGesture == .longPress,
                 isRecordingShortcut: engine.recordingGesture == .longPress,
+                chatterflyHint: chatterflyHint(for: engine.draftSettings.longPress),
                 onToggleRecord: { engine.toggleRecordingShortcut(for: .longPress) },
                 onTest: { engine.testDraftGesture(.longPress) }
             )
+        }
+    }
+
+    private func chatterflyHint(for binding: ButtonActionBinding) -> String? {
+        guard binding.target == .chatterfly else { return nil }
+        switch binding.action {
+        case .chatterflyVoice, .chatterflyVoiceCommand, .chatterflyTranslate:
+            return engine.chatterflyShortcutSummary(for: binding.action, lang: lang)
+        default:
+            return nil
         }
     }
 
@@ -440,42 +453,53 @@ struct ZuneDeckView: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundColor(palette.textSecondary)
 
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                presetTile(
-                    id: "classic_audio",
-                    code: "01 // DEFAULT AUDIO",
-                    title: lang == .zh ? "经典音乐线控（默认）" : "Classic Music Control",
-                    desc: lang == .zh
-                        ? "单击：音乐与媒体 · 播放/暂停\n双击：音乐与媒体 · 下一首\n长按：Apple Siri · 唤醒"
-                        : "Single: Media · Play / Pause\nDouble: Media · Next Track\nLong: Apple Siri"
-                )
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    presetTile(
+                        id: "classic_audio",
+                        code: "01 // DEFAULT AUDIO",
+                        title: lang == .zh ? "经典音乐线控（默认）" : "Classic Music Control",
+                        desc: lang == .zh
+                            ? "单击：音乐与媒体 · 播放/暂停\n双击：音乐与媒体 · 下一首\n长按：Apple Siri · 唤醒"
+                            : "Single: Media · Play / Pause\nDouble: Media · Next Track\nLong: Apple Siri"
+                    )
 
-                presetTile(
-                    id: "chatgpt_typeless",
-                    code: "02 // CHATGPT + TYPELESS",
-                    title: lang == .zh ? "ChatGPT 语音 + Typeless" : "ChatGPT + Typeless",
-                    desc: lang == .zh
-                        ? "单击：ChatGPT · 当前对话语音输入 (⌘⇧D)\n双击：Typeless · 免提语音听写\n长按：ChatGPT · 唤起新的语音聊天 (⌃⇧V)"
-                        : "Single: ChatGPT · Dictate Current (⌘⇧D)\nDouble: Typeless · Dictation\nLong: ChatGPT · New Voice Chat (⌃⇧V)"
-                )
+                    presetTile(
+                        id: "chatterfly_voice",
+                        code: "02 // CHATTERFLY VOICE IME",
+                        title: lang == .zh ? "Chatterfly 语音输入法" : "Chatterfly Voice IME",
+                        desc: lang == .zh
+                            ? "单击：Chatterfly · 全局语音输入\n双击：Chatterfly · AI 语音指令\n长按：音乐与媒体 · 播放/暂停"
+                            : "Single: Chatterfly · Voice Dictation\nDouble: Chatterfly · AI Voice Command\nLong: Media · Play / Pause"
+                    )
 
-                presetTile(
-                    id: "chatgpt_all_three",
-                    code: "03 // CHATGPT VOICE SUITE",
-                    title: lang == .zh ? "ChatGPT 语音三模式" : "ChatGPT Voice Suite",
-                    desc: lang == .zh
-                        ? "单击：ChatGPT · 当前对话语音输入 (⌘⇧D)\n双击：ChatGPT · 唤起新的语音聊天 (⌃⇧V)\n长按：ChatGPT · 顶部刘海悬浮语音 (⌥V)"
-                        : "Single: ChatGPT · Dictate Current (⌘⇧D)\nDouble: ChatGPT · New Voice Chat (⌃⇧V)\nLong: ChatGPT · Notch Voice (⌥V)"
-                )
+                    presetTile(
+                        id: "chatgpt_typeless",
+                        code: "03 // CHATGPT + TYPELESS",
+                        title: lang == .zh ? "ChatGPT 语音 + Typeless" : "ChatGPT + Typeless",
+                        desc: lang == .zh
+                            ? "单击：ChatGPT · 当前对话语音输入 (⌘⇧D)\n双击：Typeless · 免提语音听写\n长按：ChatGPT · 唤起新的语音聊天 (⌃⇧V)"
+                            : "Single: ChatGPT · Dictate Current (⌘⇧D)\nDouble: Typeless · Dictation\nLong: ChatGPT · New Voice Chat (⌃⇧V)"
+                    )
 
-                presetTile(
-                    id: "multi_agent",
-                    code: "04 // MULTI-AGENT WORKBENCH",
-                    title: lang == .zh ? "多 Agent 协同工作台" : "Multi-Agent Workbench",
-                    desc: lang == .zh
-                        ? "单击：ChatGPT · 当前对话语音输入 (⌘⇧D)\n双击：Claude · 聚焦并新建对话\n长按：Cursor · 打开 Agent 面板 (⌘I)"
-                        : "Single: ChatGPT · Dictate Current\nDouble: Claude · New Chat\nLong: Cursor · Agent Panel (⌘I)"
-                )
+                    presetTile(
+                        id: "chatgpt_all_three",
+                        code: "04 // CHATGPT VOICE SUITE",
+                        title: lang == .zh ? "ChatGPT 语音三模式" : "ChatGPT Voice Suite",
+                        desc: lang == .zh
+                            ? "单击：ChatGPT · 当前对话语音输入 (⌘⇧D)\n双击：ChatGPT · 唤起新的语音聊天 (⌃⇧V)\n长按：ChatGPT · 顶部刘海悬浮语音 (⌥V)"
+                            : "Single: ChatGPT · Dictate Current (⌘⇧D)\nDouble: ChatGPT · New Voice Chat (⌃⇧V)\nLong: ChatGPT · Notch Voice (⌥V)"
+                    )
+
+                    presetTile(
+                        id: "multi_agent",
+                        code: "05 // MULTI-AGENT WORKBENCH",
+                        title: lang == .zh ? "多 Agent 协同工作台" : "Multi-Agent Workbench",
+                        desc: lang == .zh
+                            ? "单击：ChatGPT · 当前对话语音输入 (⌘⇧D)\n双击：Claude · 聚焦并新建对话\n长按：Cursor · 打开 Agent 面板 (⌘I)"
+                            : "Single: ChatGPT · Dictate Current\nDouble: Claude · New Chat\nLong: Cursor · Agent Panel (⌘I)"
+                    )
+                }
             }
         }
     }
@@ -837,11 +861,12 @@ struct ZuneGestureCard: View {
     let palette: ZunePalette
     let isPulsing: Bool
     let isRecordingShortcut: Bool
+    let chatterflyHint: String?
     let onToggleRecord: () -> Void
     let onTest: () -> Void
 
     private var needsExtraRow: Bool {
-        binding.target == .customApp || binding.action.needsShortcutRecorder || binding.action.needsURLField
+        binding.target == .customApp || binding.action.needsShortcutRecorder || binding.action.needsURLField || chatterflyHint != nil
     }
 
     var body: some View {
@@ -953,6 +978,17 @@ struct ZuneGestureCard: View {
                                 palette: palette,
                                 onToggle: onToggleRecord
                             )
+                        }
+
+                        if let hint = chatterflyHint {
+                            Text("⚡ \(hint)")
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundColor(ZunePalette.orange)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(palette.bgInput)
+                                .overlay(Rectangle().stroke(ZunePalette.orange.opacity(0.35), lineWidth: 1))
+                            Spacer()
                         }
 
                         if binding.action.needsURLField {

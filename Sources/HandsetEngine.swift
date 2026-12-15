@@ -441,6 +441,10 @@ final class HandsetEngine: ObservableObject {
             draftSettings.singlePress = ButtonActionBinding(target: .chatgpt, action: .chatgptDictationCurrent)
             draftSettings.doublePress = ButtonActionBinding(target: .claude, action: .newChat)
             draftSettings.longPress   = ButtonActionBinding(target: .cursor, action: .cursorAgentComposer)
+        case "chatterfly_voice":
+            draftSettings.singlePress = ButtonActionBinding(target: .chatterfly, action: .chatterflyVoice)
+            draftSettings.doublePress = ButtonActionBinding(target: .chatterfly, action: .chatterflyVoiceCommand)
+            draftSettings.longPress   = ButtonActionBinding(target: .media, action: .mediaPlayPause)
         default:
             break
         }
@@ -728,6 +732,20 @@ final class HandsetEngine: ObservableObject {
             return
         }
 
+        // 4b. Chatterfly Input Method (https://chatterfly.com/)
+        if binding.action == .chatterflyVoice || binding.action == .chatterflyVoiceCommand || binding.action == .chatterflyTranslate {
+            guard ensureAccessibilityOrPrompt() else { return }
+            triggerChatterfly(action: binding.action)
+            return
+        }
+        if binding.action == .chatterflyPreferences {
+            let prefURL = URL(fileURLWithPath: "/Library/Input Methods/Chatterfly.app/Contents/ChatterflyPreference.app")
+            if FileManager.default.fileExists(atPath: prefURL.path) {
+                NSWorkspace.shared.openApplication(at: prefURL, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+            }
+            return
+        }
+
         // 5. Resolve target app path & bundle IDs
         let appPath = binding.target == .customApp
             ? binding.customAppPath
@@ -985,6 +1003,203 @@ final class HandsetEngine: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.085) { [weak self] in
                 self?.postModifierTap(keyCode: mod.keyCode, downFlags: mod.downFlags)
             }
+        }
+    }
+
+    // MARK: - Chatterfly Input Method Integration (Auto-Reads UserPreferences.plist)
+
+    struct ChatterflyShortcutSpec {
+        let keyNames: [String]
+        let tapType: Int // 0 = single press / toggle, 1 = double tap
+        let isCustom: Bool
+    }
+
+    private func chatterflyPreferencePlistURLs() -> [URL] {
+        let fm = FileManager.default
+        let base = fm.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Chatterfly/InputMethod")
+        var urls: [(URL, Date)] = []
+
+        let usersDir = base.appendingPathComponent("ChatterflyPY.users")
+        if let children = try? fm.contentsOfDirectory(at: usersDir, includingPropertiesForKeys: nil) {
+            for child in children {
+                let plist = child.appendingPathComponent("UserPreferences.plist")
+                if fm.fileExists(atPath: plist.path) {
+                    let mtime = (try? fm.attributesOfItem(atPath: plist.path)[.modificationDate] as? Date) ?? .distantPast
+                    urls.append((plist, mtime))
+                }
+            }
+        }
+        urls.sort { $0.1 > $1.1 }
+
+        var result = urls.map { $0.0 }
+        let fallback = base.appendingPathComponent("ChatterflyPY/UserPreferences.plist")
+        if fm.fileExists(atPath: fallback.path) {
+            result.append(fallback)
+        }
+        return result
+    }
+
+    func readChatterflyShortcut(for action: TargetFeatureAction) -> ChatterflyShortcutSpec {
+        let key: String
+        let fallbackNames: [String]
+        let fallbackType: Int
+        switch action {
+        case .chatterflyVoice:
+            key = "YBSpeechShortcut_voice"
+            fallbackNames = ["Function"]
+            fallbackType = 0
+        case .chatterflyVoiceCommand:
+            key = "YBSpeechShortcut_voiceCommand"
+            fallbackNames = ["Function"]
+            fallbackType = 1
+        case .chatterflyTranslate:
+            key = "YBSpeechShortcut_translate"
+            fallbackNames = ["Function", "LeftShift"]
+            fallbackType = 0
+        default:
+            return ChatterflyShortcutSpec(keyNames: ["Function"], tapType: 0, isCustom: false)
+        }
+
+        for url in chatterflyPreferencePlistURLs() {
+            if let data = try? Data(contentsOf: url),
+               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+               let entry = plist[key] as? [String: Any],
+               let names = entry["keyNames"] as? [String],
+               !names.isEmpty {
+                let tapType = (entry["type"] as? Int) ?? 0
+                return ChatterflyShortcutSpec(keyNames: names, tapType: tapType, isCustom: true)
+            }
+        }
+
+        return ChatterflyShortcutSpec(keyNames: fallbackNames, tapType: fallbackType, isCustom: false)
+    }
+
+    func chatterflyShortcutSummary(for action: TargetFeatureAction, lang: UILanguage) -> String {
+        let spec = readChatterflyShortcut(for: action)
+        let joined = spec.keyNames.joined(separator: " + ")
+        let tapSuffix: String
+        if spec.tapType == 1 {
+            tapSuffix = lang == .zh ? " (双击)" : " (Double-Tap)"
+        } else {
+            tapSuffix = ""
+        }
+        if spec.isCustom {
+            return lang == .zh
+                ? "已同步 Chatterfly 快捷键: \(joined)\(tapSuffix)"
+                : "Synced Chatterfly hotkey: \(joined)\(tapSuffix)"
+        }
+        return lang == .zh
+            ? "使用 Chatterfly 默认快捷键: \(joined)\(tapSuffix)"
+            : "Using Chatterfly default hotkey: \(joined)\(tapSuffix)"
+    }
+
+    private func chatterflyModifier(for name: String) -> (CGKeyCode, CGEventFlags)? {
+        switch name {
+        case "Function", "Fn", "Globe":
+            return (0x3F, .maskSecondaryFn)
+        case "LeftShift", "Shift":
+            return (0x38, CGEventFlags(rawValue: CGEventFlags.maskShift.rawValue | 0x00000002))
+        case "RightShift":
+            return (0x3C, CGEventFlags(rawValue: CGEventFlags.maskShift.rawValue | 0x00000004))
+        case "LeftControl", "LeftCtrl", "Control", "Ctrl":
+            return (0x3B, CGEventFlags(rawValue: CGEventFlags.maskControl.rawValue | 0x00000001))
+        case "RightControl", "RightCtrl":
+            return (0x3E, CGEventFlags(rawValue: CGEventFlags.maskControl.rawValue | 0x00002000))
+        case "LeftOption", "LeftAlt", "Option", "Alt":
+            return (0x3A, CGEventFlags(rawValue: CGEventFlags.maskAlternate.rawValue | 0x00000020))
+        case "RightOption", "RightAlt":
+            return (0x3D, CGEventFlags(rawValue: CGEventFlags.maskAlternate.rawValue | 0x00000040))
+        case "LeftCommand", "LeftCmd", "Command", "Cmd":
+            return (0x37, CGEventFlags(rawValue: CGEventFlags.maskCommand.rawValue | 0x00000008))
+        case "RightCommand", "RightCmd":
+            return (0x36, CGEventFlags(rawValue: CGEventFlags.maskCommand.rawValue | 0x00000010))
+        case "CapsLock":
+            return (0x39, .maskAlphaShift)
+        default:
+            return nil
+        }
+    }
+
+    private func chatterflyRegularKeyCode(for name: String) -> CGKeyCode? {
+        let map: [String: CGKeyCode] = [
+            "A": 0x00, "S": 0x01, "D": 0x02, "F": 0x03, "H": 0x04, "G": 0x05, "Z": 0x06, "X": 0x07,
+            "C": 0x08, "V": 0x09, "B": 0x0B, "Q": 0x0C, "W": 0x0D, "E": 0x0E, "R": 0x0F,
+            "Y": 0x10, "T": 0x11, "1": 0x12, "2": 0x13, "3": 0x14, "4": 0x15, "6": 0x16, "5": 0x17,
+            "=": 0x18, "9": 0x19, "7": 0x1A, "-": 0x1B, "8": 0x1C, "0": 0x1D, "]": 0x1E, "O": 0x1F,
+            "U": 0x20, "[": 0x21, "I": 0x22, "P": 0x23, "Return": 0x24, "L": 0x25, "J": 0x26, "'": 0x27,
+            "K": 0x28, ";": 0x29, "\\": 0x2A, ",": 0x2B, "/": 0x2C, "N": 0x2D, "M": 0x2E, ".": 0x2F,
+            "Tab": 0x30, "Space": 0x31, "`": 0x32, "Delete": 0x33, "Escape": 0x35,
+            "F1": 0x7A, "F2": 0x78, "F3": 0x63, "F4": 0x76, "F5": 0x60, "F6": 0x61,
+            "F7": 0x62, "F8": 0x64, "F9": 0x65, "F10": 0x6D, "F11": 0x67, "F12": 0x6F
+        ]
+        if let direct = map[name] { return direct }
+        return map[name.uppercased()]
+    }
+
+    private func triggerChatterfly(action: TargetFeatureAction) {
+        let spec = readChatterflyShortcut(for: action)
+        var modKeys: [(CGKeyCode, CGEventFlags)] = []
+        var regularKey: CGKeyCode? = nil
+
+        for name in spec.keyNames {
+            if let mod = chatterflyModifier(for: name) {
+                modKeys.append(mod)
+            } else if let key = chatterflyRegularKeyCode(for: name) {
+                regularKey = key
+            }
+        }
+
+        let sendOnce = { [weak self] in
+            guard let self = self else { return }
+            self.postExactKeyCombo(modKeys: modKeys, regularKey: regularKey)
+        }
+
+        sendOnce()
+        if spec.tapType == 1 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.085) {
+                sendOnce()
+            }
+        }
+    }
+
+    private func postExactKeyCombo(modKeys: [(CGKeyCode, CGEventFlags)], regularKey: CGKeyCode?) {
+        guard let src = CGEventSource(stateID: .hidSystemState) else { return }
+
+        var activeFlags = CGEventFlags()
+        for (modCode, modFlag) in modKeys {
+            activeFlags.insert(modFlag)
+            if let modDown = CGEvent(keyboardEventSource: src, virtualKey: modCode, keyDown: true) {
+                modDown.type = .flagsChanged
+                modDown.flags = activeFlags
+                modDown.post(tap: .cghidEventTap)
+            }
+            usleep(14_000)
+        }
+
+        if let vKey = regularKey {
+            if let down = CGEvent(keyboardEventSource: src, virtualKey: vKey, keyDown: true),
+               let up = CGEvent(keyboardEventSource: src, virtualKey: vKey, keyDown: false) {
+                down.flags = activeFlags
+                up.flags = activeFlags
+                down.post(tap: .cghidEventTap)
+                usleep(35_000)
+                up.post(tap: .cghidEventTap)
+                usleep(15_000)
+            }
+        } else {
+            // Pure modifier tap (e.g. Fn, RightOption, Fn+LeftShift)
+            usleep(45_000)
+        }
+
+        for (modCode, modFlag) in modKeys.reversed() {
+            activeFlags.remove(modFlag)
+            if let modUp = CGEvent(keyboardEventSource: src, virtualKey: modCode, keyDown: false) {
+                modUp.type = .flagsChanged
+                modUp.flags = activeFlags
+                modUp.post(tap: .cghidEventTap)
+            }
+            usleep(12_000)
         }
     }
 

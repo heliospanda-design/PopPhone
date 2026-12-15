@@ -66,6 +66,7 @@ enum TargetAgentApp: String, Codable, CaseIterable, Identifiable {
     case media       = "media"
     case chatgpt     = "chatgpt"
     case typeless    = "typeless"
+    case chatterfly  = "chatterfly"
     case claude      = "claude"
     case doubao      = "doubao"
     case gemini      = "gemini"
@@ -85,6 +86,8 @@ enum TargetAgentApp: String, Codable, CaseIterable, Identifiable {
         case (.media, .en):       return "Media Control"
         case (.chatgpt, _):       return "ChatGPT"
         case (.typeless, _):      return "Typeless"
+        case (.chatterfly, .zh):  return "Chatterfly 输入法"
+        case (.chatterfly, .en):  return "Chatterfly"
         case (.claude, _):        return "Claude"
         case (.doubao, .zh):      return "豆包 (Doubao)"
         case (.doubao, .en):      return "Doubao"
@@ -106,6 +109,7 @@ enum TargetAgentApp: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .chatgpt:     return "/Applications/ChatGPT.app"
         case .typeless:    return "/Applications/Typeless.app"
+        case .chatterfly:  return "/Library/Input Methods/Chatterfly.app"
         case .claude:      return "/Applications/Claude.app"
         case .doubao:      return "/Applications/Doubao.app"
         case .gemini:      return "/Applications/Gemini.app"
@@ -121,6 +125,7 @@ enum TargetAgentApp: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .chatgpt:     return ["com.openai.codex", "com.openai.chat"]
         case .typeless:    return ["now.typeless.desktop"]
+        case .chatterfly:  return ["com.tencent.inputmethod.chatterfly"]
         case .claude:      return ["com.anthropic.claudefordesktop"]
         case .doubao:      return ["com.bot.neotix.doubao"]
         case .gemini:      return ["com.google.GeminiMacOS"]
@@ -140,6 +145,8 @@ enum TargetAgentApp: String, Codable, CaseIterable, Identifiable {
             return [.chatgptDictationCurrent, .chatgptVoiceNew, .chatgptVoiceNotch, .launchFocus, .launchAndShortcut]
         case .typeless:
             return [.typelessDictation, .typelessAsk, .launchFocus]
+        case .chatterfly:
+            return [.chatterflyVoice, .chatterflyVoiceCommand, .chatterflyTranslate, .chatterflyPreferences]
         case .claude:
             return [.launchFocus, .newChat, .quickBarOptionSpace, .launchAndShortcut]
         case .doubao:
@@ -181,6 +188,12 @@ enum TargetFeatureAction: String, Codable, CaseIterable, Identifiable {
     // Typeless
     case typelessDictation       = "typeless_dictation"
     case typelessAsk             = "typeless_ask"
+
+    // Chatterfly (https://chatterfly.com/)
+    case chatterflyVoice         = "chatterfly_voice"
+    case chatterflyVoiceCommand  = "chatterfly_voice_command"
+    case chatterflyTranslate     = "chatterfly_translate"
+    case chatterflyPreferences   = "chatterfly_preferences"
 
     // Generic Agent / App Actions
     case launchFocus             = "launch_focus"
@@ -234,6 +247,15 @@ enum TargetFeatureAction: String, Codable, CaseIterable, Identifiable {
         case (.typelessDictation, .en):       return "Hands-Free Dictation (Toggle)"
         case (.typelessAsk, .zh):             return "随便问 Ask Anything"
         case (.typelessAsk, .en):             return "Ask Anything"
+
+        case (.chatterflyVoice, .zh):         return "全局语音输入 (自动同步快捷键)"
+        case (.chatterflyVoice, .en):         return "Global Voice Dictation (Auto-Sync)"
+        case (.chatterflyVoiceCommand, .zh):  return "AI 语音指令 (自动同步快捷键)"
+        case (.chatterflyVoiceCommand, .en):  return "AI Voice Command (Auto-Sync)"
+        case (.chatterflyTranslate, .zh):     return "语音翻译 (自动同步快捷键)"
+        case (.chatterflyTranslate, .en):     return "Voice Translation (Auto-Sync)"
+        case (.chatterflyPreferences, .zh):   return "打开 Chatterfly 偏好设置"
+        case (.chatterflyPreferences, .en):   return "Open Chatterfly Preferences"
 
         case (.launchFocus, .zh):             return "打开 / 聚焦应用窗口"
         case (.launchFocus, .en):             return "Launch / Focus Window"

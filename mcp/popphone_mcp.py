@@ -34,6 +34,12 @@ TARGETS_AND_ACTIONS: Dict[str, List[str]] = {
         "launch_and_shortcut",
     ],
     "typeless": ["typeless_dictation", "typeless_ask", "launch_focus"],
+    "chatterfly": [
+        "chatterfly_voice",
+        "chatterfly_voice_command",
+        "chatterfly_translate",
+        "chatterfly_preferences",
+    ],
     "claude": ["launch_focus", "new_chat", "quick_bar_option_space", "launch_and_shortcut"],
     "doubao": ["quick_bar_option_space", "launch_focus", "new_chat", "launch_and_shortcut"],
     "gemini": ["launch_focus", "new_chat", "launch_and_shortcut"],
@@ -66,6 +72,11 @@ PRESETS: Dict[str, Dict[str, Dict[str, str]]] = {
         "singlePress": {"target": "chatgpt", "action": "chatgpt_dictation_current"},
         "doublePress": {"target": "claude", "action": "new_chat"},
         "longPress": {"target": "cursor", "action": "cursor_agent_composer"},
+    },
+    "chatterfly_voice": {
+        "singlePress": {"target": "chatterfly", "action": "chatterfly_voice"},
+        "doublePress": {"target": "chatterfly", "action": "chatterfly_voice_command"},
+        "longPress": {"target": "media", "action": "media_play_pause"},
     },
 }
 
@@ -157,6 +168,14 @@ def _infer_target_and_action(clause: str) -> Optional[Tuple[str, str]]:
         if any(k in c for k in ["随便问", "ask"]):
             return ("typeless", "typeless_ask")
         return ("typeless", "typeless_dictation")
+    if any(k in c for k in ["chatterfly", "蝴蝶", "腾讯语音输入"]):
+        if any(k in c for k in ["指令", "command", "ai"]):
+            return ("chatterfly", "chatterfly_voice_command")
+        if any(k in c for k in ["翻译", "translate"]):
+            return ("chatterfly", "chatterfly_translate")
+        if any(k in c for k in ["设置", "偏好", "pref", "setting"]):
+            return ("chatterfly", "chatterfly_preferences")
+        return ("chatterfly", "chatterfly_voice")
     if any(k in c for k in ["chatgpt", "gpt"]):
         if any(k in c for k in ["刘海", "notch"]):
             return ("chatgpt", "chatgpt_voice_notch")

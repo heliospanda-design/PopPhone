@@ -83,7 +83,9 @@ Inspired by the iconic **Microsoft Zune HD / Zune Desktop** industrial language 
 - **Per-Device HID Isolation (设备级精准隔离，不干扰键盘)**  
   Remaps **only** the Native Union POP Phone (`VID 0x2D1D : PID 0x000F`) at the USB HID layer. Your MacBook built-in keyboard and external keyboards remain 100% untouched.
 - **Two-Column Agent & Feature Picker (主页面「Agent 应用」与「功能」双选项解耦)**  
-  Choose any target in Column 1 (**ChatGPT**, **Typeless**, **Claude**, **Doubao / 豆包**, **Gemini**, **Kimi**, **Antigravity**, **Cursor**, **Apple Siri**, **Media Control**, **Custom `.app`**, or **System Shortcut / URL**), then pick that Agent's dedicated action in Column 2 (e.g., ChatGPT's current-chat dictation `⌘⇧D`, new voice chat `⌃⇧V`, notch voice `⌥V`, Cursor `⌘I` / `⌘L`, Claude `⌘N`, etc.).
+  Choose any target in Column 1 (**ChatGPT**, **Typeless**, **Chatterfly**, **Claude**, **Doubao / 豆包**, **Gemini**, **Kimi**, **Antigravity**, **Cursor**, **Apple Siri**, **Media Control**, **Custom `.app`**, or **System Shortcut / URL**), then pick that Agent's dedicated action in Column 2 (e.g., **Chatterfly** auto-synced global voice dictation / AI voice command / translation, ChatGPT's current-chat dictation `⌘⇧D`, new voice chat `⌃⇧V`, notch voice `⌥V`, Cursor `⌘I` / `⌘L`, Claude `⌘N`, etc.).
+- **Native Chatterfly Voice IME Support ([chatterfly.com](https://chatterfly.com/))**  
+  Automatically reads your local Chatterfly `UserPreferences.plist` (`YBSpeechShortcut_voice` / `YBSpeechShortcut_voiceCommand` / `YBSpeechShortcut_translate`) and mirrors your exact configured hotkey (including Left/Right modifiers & tap type, falling back to `Fn` default) — no duplicate hotkey setup needed!
 - **Built-in In-App Auto-Updater (内置自动检查更新与一键升级)**  
   Automatically checks GitHub Releases for newer versions (can be toggled off anytime in Settings) and lets you download, install, and relaunch in one click right inside `PopPhone` or the Menu Bar — no need to manually revisit GitHub.
 - **Built-in MCP Server (`mcp/popphone_mcp.py`)**  
